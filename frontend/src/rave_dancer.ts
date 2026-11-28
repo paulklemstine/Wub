@@ -323,28 +323,19 @@ export class RaveDancer {
 
     // Small, high, perky breasts: less mass, more lift and more overshoot.
     const chestDrive = clamp(this.chest, 0, 1.6);
-    const chestW = 4.7 * u * (1 + 0.13 * chestDrive);
-    const chestH = 4.4 * u * (1 + 0.20 * chestDrive);
-    const chestY = shoulder.y + 8.2 * u - chestDrive * 1.2 * u;
-    const chestSpread = 4.6 * u;
-    const chestTilt = lean * 0.8;
 
-    // 3/4 profile: the bust swells the front edge, the glutes the back edge.
-    const chestSwing = Math.sin(phase * 2) * 0.9 * u * wSway;
-    const gluteSpread = 6.2 * u;
-    const gluteY = hipY + 6.4 * u - twerk * 0.9 * u;
-    const gluteRx = 7.4 * u * (1 + twerk * 0.10);
-    const gluteRy = 6.9 * u * (1 + twerk * 0.16);
-
-    const hipHalf = 10.4 * u * (1 + 0.07 * this.hip);
-    const waistHalf = 3.7 * u;
-    const shHalf = 7.8 * u;
+    // Full frontal: one continuous hourglass, bust carved into the same edge so
+    // there are no glued-on lumps. Exaggerated on purpose.
+    const hipHalf = 10.6 * u * (1 + 0.06 * this.hip + twerk * 0.05);
+    const waistHalf = 2.9 * u;
+    const shHalf = 6.2 * u;
+    const bustHalf = 9.9 * u * (1 + 0.16 * chestDrive);
+    const bustY = shoulder.y + 9.4 * u - chestDrive * 1.5 * u;
+    const bustDrop = 6.2 * u * (1 + 0.14 * chestDrive);
     const waist: Pt = {
-      x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 1.1 * u + arch * 1.9 * u,
+      x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u + arch * 0.8 * u,
       y: (hipY + shoulder.y) * 0.5,
     };
-    const bustL: Pt = { x: shoulder.x - 6.8 * u, y: shoulder.y + 7.4 * u };
-    const bustR: Pt = { x: shoulder.x + 6.8 * u, y: shoulder.y + 7.4 * u };
     const hairWhip = this.hair * 10 * u;
 
     // -- silhouette shapes (one union outline) -------------------------------
@@ -361,59 +352,56 @@ export class RaveDancer {
       };
 
       // Legs + feet.
-      cap(hipL, kneeL, 9.6 * u, 6.4 * u);
-      cap(kneeL, footL, 6.2 * u, 3.6 * u);
-      cap(hipR, kneeR, 9.6 * u, 6.4 * u);
-      cap(kneeR, footR, 6.2 * u, 3.6 * u);
+      cap(hipL, kneeL, 10.6 * u, 6.8 * u);
+      cap(kneeL, footL, 6.4 * u, 3.6 * u);
+      cap(hipR, kneeR, 10.6 * u, 6.8 * u);
+      cap(kneeR, footR, 6.4 * u, 3.6 * u);
       ell(footL.x, footL.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
       ell(footR.x, footR.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
 
-      // Torso hourglass.
+      // Torso: hips -> waist -> bust lobe -> underarm -> shoulder, mirrored.
       shapes.push(() => {
         c.beginPath();
-        c.moveTo(hipX - hipHalf, hipY + 1 * u);
+        c.moveTo(hipX - hipHalf, hipY - 0.5 * u);
+        // Hip up into the waist.
         c.bezierCurveTo(
-          hipX - hipHalf * 0.98, hipY - 5.5 * u,
-          waist.x - waistHalf * 1.15, waist.y + 3 * u,
-          waist.x - waistHalf, waist.y
+          hipX - hipHalf * 1.02, hipY - 5.0 * u,
+          waist.x - waistHalf * 1.5, waist.y + 3.4 * u,
+          waist.x - waistHalf * 1.12, waist.y
+        );
+        // Waist out into the bust lobe.
+        c.bezierCurveTo(
+          waist.x - waistHalf * 1.05, waist.y - 4.2 * u,
+          shoulder.x - bustHalf * 0.94, bustY + bustDrop * 0.55,
+          shoulder.x - bustHalf, bustY
+        );
+        // Bust lobe up into the underarm.
+        c.bezierCurveTo(
+          shoulder.x - bustHalf * 0.96, bustY - bustDrop * 0.95,
+          shoulder.x - shHalf * 1.22, shoulder.y + 3.0 * u,
+          shoulder.x - shHalf * 0.98, shoulder.y
+        );
+        // Shoulder line.
+        c.quadraticCurveTo(shoulder.x, shoulder.y - 2.6 * u, shoulder.x + shHalf * 0.98, shoulder.y);
+        // Mirror: underarm -> bust -> waist -> hip.
+        c.bezierCurveTo(
+          shoulder.x + shHalf * 1.22, shoulder.y + 3.0 * u,
+          shoulder.x + bustHalf * 0.96, bustY - bustDrop * 0.95,
+          shoulder.x + bustHalf, bustY
         );
         c.bezierCurveTo(
-          waist.x - waistHalf, waist.y - 4.5 * u,
-          bustL.x - 1.2 * u, bustL.y + 1.5 * u,
-          shoulder.x - shHalf, shoulder.y
-        );
-        c.quadraticCurveTo(shoulder.x, shoulder.y - 2.4 * u, shoulder.x + shHalf, shoulder.y);
-        c.bezierCurveTo(
-          bustR.x + 1.2 * u, bustR.y + 1.5 * u,
-          waist.x + waistHalf, waist.y - 4.5 * u,
-          waist.x + waistHalf, waist.y
+          shoulder.x + bustHalf * 0.94, bustY + bustDrop * 0.55,
+          waist.x + waistHalf * 1.05, waist.y - 4.2 * u,
+          waist.x + waistHalf * 1.12, waist.y
         );
         c.bezierCurveTo(
-          waist.x + waistHalf * 1.15, waist.y + 3 * u,
-          hipX + hipHalf * 0.98, hipY - 5.5 * u,
-          hipX + hipHalf, hipY + 1 * u
+          waist.x + waistHalf * 1.5, waist.y + 3.4 * u,
+          hipX + hipHalf * 1.02, hipY - 5.0 * u,
+          hipX + hipHalf, hipY - 0.5 * u
         );
-        c.quadraticCurveTo(hipX, hipY + 6 * u, hipX - hipHalf, hipY + 1 * u);
+        c.quadraticCurveTo(hipX, hipY + 6.5 * u, hipX - hipHalf, hipY - 0.5 * u);
         c.closePath();
       });
-
-      // Bust: one clear swell on the front edge, swinging with the groove.
-      ell(
-        shoulder.x + chestSpread * 1.15 + chestSwing,
-        chestY + chestH * 0.10,
-        chestW * 1.04,
-        chestH * 1.02,
-        -0.34
-      );
-      // Naked glutes: the back edge of the silhouette, popping on the twerk.
-      ell(hipX - gluteSpread, gluteY, gluteRx, gluteRy, 0.16);
-      ell(
-        hipX - gluteSpread * 0.12,
-        gluteY + 0.8 * u,
-        gluteRx * 0.90,
-        gluteRy * 0.94,
-        0.04
-      );
 
       // Neck + arms.
       cap(neckBase, head, 4.6 * u, 4.2 * u);
@@ -610,42 +598,45 @@ export class RaveDancer {
     ctx.translate(-hipX, -hipY);
 
     // -- hints of curves and creases (all inside the silhouette) -------------
-    const crease = `rgba(255, 120, 70, ${0.26 + 0.34 * glow})`;
+    const crease = `rgba(255, 132, 80, ${0.34 + 0.38 * glow})`;
     ctx.strokeStyle = crease;
     ctx.lineWidth = 0.42 * u;
     ctx.lineCap = "round";
 
-    // Spine hollow: the crease that reads as a bare back.
+    // Cleavage: a soft seam straight down the middle of the bust.
     ctx.beginPath();
-    ctx.moveTo(hipX, hipY - 2.4 * u);
-    ctx.bezierCurveTo(
-      hipX - arch * 1.4 * u, hipY - 8 * u,
-      waist.x - arch * 2.2 * u, waist.y + 2 * u,
-      neckBase.x, neckBase.y + 1.2 * u
+    ctx.moveTo(shoulder.x, bustY - bustDrop * 1.05);
+    ctx.quadraticCurveTo(
+      shoulder.x + Math.sin(phase * 2) * 0.5 * u,
+      bustY,
+      shoulder.x,
+      bustY + bustDrop * 0.85
     );
     ctx.stroke();
-    // Shoulder blades.
+    // Under-bust creases, riding the spring so they bounce with her.
     for (const s of [-1, 1]) {
       ctx.beginPath();
       ctx.arc(
-        shoulder.x + s * 3.6 * u,
-        shoulder.y + 3.0 * u,
-        3.6 * u,
-        Math.PI * 0.92,
-        Math.PI * 1.5
+        shoulder.x + s * bustHalf * 0.52,
+        bustY + bustDrop * 0.30,
+        bustHalf * 0.56,
+        Math.PI * 0.12,
+        Math.PI * 0.88
       );
       ctx.stroke();
     }
-    // Side bust swell (the only bust cue from behind).
-    ctx.beginPath();
-    ctx.arc(
-      shoulder.x + chestSpread * 0.9,
-      chestY + chestH * 0.2 + chestTilt * u,
-      chestW * 0.82,
-      Math.PI * 0.15,
-      Math.PI * 0.9
-    );
-    ctx.stroke();
+    // Collarbones.
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(
+        shoulder.x + s * 4.6 * u,
+        shoulder.y + 2.4 * u,
+        3.8 * u,
+        Math.PI * 1.10,
+        Math.PI * 1.62
+      );
+      ctx.stroke();
+    }
 
 
     // Navel.
@@ -653,29 +644,17 @@ export class RaveDancer {
     ctx.arc(hipX, waist.y + 6.0 * u, 0.85 * u, 0, TAU);
     ctx.stroke();
     ctx.strokeStyle = `rgba(255, 120, 70, ${0.18 + 0.24 * glow})`;
-    // Under-glute fold on the back edge, plus the cheek split.
-    ctx.beginPath();
-    ctx.arc(
-      hipX - gluteSpread,
-      gluteY + gluteRy * 0.34,
-      gluteRx * 0.82,
-      Math.PI * 0.16,
-      Math.PI * 0.80
-    );
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(hipX - gluteSpread * 0.9, hipY + 1.5 * u);
-    ctx.quadraticCurveTo(
-      hipX - gluteSpread * 0.2,
-      hipY + 6.5 * u,
-      hipX + 1.2 * u,
-      hipY + 9.5 * u
-    );
-    ctx.stroke();
-    // Sacral dimples above the glutes.
+    // Hip creases: short, low-contrast hints only.
+    ctx.strokeStyle = `rgba(255, 120, 70, ${0.12 + 0.16 * glow})`;
     for (const s of [-1, 1]) {
       ctx.beginPath();
-      ctx.arc(hipX + s * 2.2 * u, hipY - 0.8 * u, 0.55 * u, 0, TAU);
+      ctx.moveTo(hipX + s * hipHalf * 0.72, hipY - 1.6 * u);
+      ctx.quadraticCurveTo(
+        hipX + s * hipHalf * 0.38,
+        hipY + 1.2 * u,
+        hipX + s * 2.4 * u,
+        hipY + 3.6 * u
+      );
       ctx.stroke();
     }
     // Knee creases only: no seams running up the thighs.
