@@ -48,19 +48,25 @@ interface DanceMove {
   leg: number;
   /** Wide straddle, 0..1 */
   split: number;
+  /** Knee bend / squat, 0..1 */
+  crouch: number;
 }
 
 const MOVES: DanceMove[] = [
-  { sway: 1.00, twerk: 0.15, roll: 0.60, arm: 1.00, arch: 0.30, leg: 0.00, split: 0.00 }, // step-touch
-  { sway: 0.22, twerk: 1.00, roll: 0.25, arm: 0.50, arch: 0.80, leg: 0.10, split: 0.00 }, // twerk
-  { sway: 0.50, twerk: 0.10, roll: 1.00, arm: 1.20, arch: 0.60, leg: 0.15, split: 0.00 }, // body roll
-  { sway: 0.90, twerk: 0.35, roll: 0.50, arm: 0.70, arch: 0.40, leg: 0.20, split: 0.10 }, // hip circle
-  { sway: 0.45, twerk: 0.60, roll: 0.80, arm: 1.40, arch: 0.90, leg: 0.40, split: 0.00 }, // hair flip
-  { sway: 0.70, twerk: 0.45, roll: 0.90, arm: 0.60, arch: 1.10, leg: 0.30, split: 0.00 }, // slow grind
-  { sway: 0.35, twerk: 0.85, roll: 0.40, arm: 0.90, arch: 0.20, leg: 0.10, split: 0.20 }, // deep drop
-  { sway: 0.18, twerk: 0.05, roll: 0.35, arm: 1.35, arch: 0.50, leg: 1.00, split: 0.00 }, // high kick
-  { sway: 0.20, twerk: 0.05, roll: 0.30, arm: 0.95, arch: 0.30, leg: 0.05, split: 1.00 }, // straddle stretch
-  { sway: 0.26, twerk: 0.10, roll: 0.70, arm: 1.15, arch: 0.95, leg: 0.75, split: 0.15 }, // arabesque
+  { sway: 1.00, twerk: 0.15, roll: 0.60, arm: 1.00, arch: 0.30, leg: 0.00, split: 0.00, crouch: 0.00 }, // step-touch
+  { sway: 0.22, twerk: 1.00, roll: 0.25, arm: 0.50, arch: 0.80, leg: 0.10, split: 0.00, crouch: 0.55 }, // twerk
+  { sway: 0.50, twerk: 0.10, roll: 1.00, arm: 1.20, arch: 0.60, leg: 0.15, split: 0.00, crouch: 0.10 }, // body roll
+  { sway: 0.90, twerk: 0.35, roll: 0.50, arm: 0.70, arch: 0.40, leg: 0.20, split: 0.10, crouch: 0.25 }, // hip circle
+  { sway: 0.45, twerk: 0.60, roll: 0.80, arm: 1.80, arch: 0.90, leg: 0.40, split: 0.00, crouch: 0.00 }, // hair flip
+  { sway: 0.70, twerk: 0.45, roll: 0.90, arm: 0.60, arch: 1.10, leg: 0.30, split: 0.00, crouch: 0.15 }, // slow grind
+  { sway: 0.35, twerk: 0.85, roll: 0.40, arm: 0.90, arch: 0.20, leg: 0.10, split: 0.20, crouch: 0.90 }, // deep drop
+  { sway: 0.18, twerk: 0.05, roll: 0.35, arm: 1.60, arch: 0.50, leg: 1.00, split: 0.00, crouch: 0.00 }, // high kick
+  { sway: 0.20, twerk: 0.05, roll: 0.30, arm: 0.95, arch: 0.30, leg: 0.05, split: 1.00, crouch: 0.35 }, // straddle
+  { sway: 0.26, twerk: 0.10, roll: 0.70, arm: 1.15, arch: 0.95, leg: 0.75, split: 0.15, crouch: 0.05 }, // arabesque
+  { sway: 0.85, twerk: 0.25, roll: 0.55, arm: 1.70, arch: 0.45, leg: 0.05, split: 0.30, crouch: 0.55 }, // windmill
+  { sway: 0.55, twerk: 0.70, roll: 0.35, arm: 0.45, arch: 0.25, leg: 0.45, split: 0.20, crouch: 0.80 }, // squat bounce
+  { sway: 0.75, twerk: 0.20, roll: 0.85, arm: 0.75, arch: 0.65, leg: 0.60, split: 0.55, crouch: 0.20 }, // side kick
+  { sway: 0.60, twerk: 0.50, roll: 0.45, arm: 1.40, arch: 0.35, leg: 0.10, split: 0.00, crouch: 0.40 }, // shimmy
 ];
 
 const clamp = (v: number, lo: number, hi: number): number =>
@@ -214,7 +220,7 @@ export class RaveDancer {
     }
     this.beatPulse = Math.max(0, this.beatPulse - step * 4.2);
 
-    const moveIdx = (Math.floor(beat / 8) + this.moveBias) % MOVES.length;
+    const moveIdx = (Math.floor(beat / 4) + this.moveBias) % MOVES.length;
     for (let i = 0; i < MOVES.length; i++) {
       const target = i === moveIdx ? 1 : 0;
       this.moveW[i] += (target - this.moveW[i]) * Math.min(1, step * 2.5);
@@ -272,6 +278,7 @@ export class RaveDancer {
     let wArch = 0;
     let wLeg = 0;
     let wSplit = 0;
+    let wCrouch = 0;
     for (let i = 0; i < MOVES.length; i++) {
       const m = MOVES[i];
       const w = mv[i];
@@ -282,6 +289,7 @@ export class RaveDancer {
       wArch += w * m.arch;
       wLeg += w * m.leg;
       wSplit += w * m.split;
+      wCrouch += w * m.crouch;
     }
     // Twerk: fast 16th-note hip bounce that drives the glute pop.
     const twerk = Math.max(0, Math.sin(phase * 4)) * wTwerk;
@@ -299,7 +307,7 @@ export class RaveDancer {
 
     const hipX = originX + sway * 6.5 * wSway * u + accent * 2.6 * u * side + twerk * 0.6 * u * side;
     // Hips drop on every twerk pulse; the glutes follow a beat later.
-    const hipY = hipLineY + bounce * u + accent * 1.0 * u + arch * 0.6 * u - twerk * 1.7 * u;
+    const hipY = hipLineY + bounce * u + accent * 1.0 * u + arch * 0.6 * u - twerk * 1.7 * u + wCrouch * 8.5 * u;
 
     const thigh = 19 * u;
     const shin = 19 * u;
@@ -563,8 +571,8 @@ export class RaveDancer {
       if (!isAngel) {
         const rootX = hipX + 5.4 * u;
         const rootY = hipY - 1.8 * u;
-        const links = 15;
-        const seg = 1.85 * u;
+        const links = 9;
+        const seg = 1.75 * u;
         if (this.tailChain.length !== links) {
           this.tailChain = [];
           for (let i = 0; i < links; i++) {
@@ -583,7 +591,7 @@ export class RaveDancer {
         // Verlet integration: drag, a little sag, and a steady outward drift
         // so the tail swings clear of her legs instead of hanging inside them.
         const sag = 0.30 * u;
-        const drift = 1.05 * u;
+        const drift = 1.25 * u;
         for (let i = 1; i < links; i++) {
           const node = chain[i];
           const vx = (node.x - node.px) * 0.90;
@@ -631,7 +639,7 @@ export class RaveDancer {
           for (let i = 1; i < links; i++) {
             const t0 = (i - 1) / links;
             const t1 = i / links;
-            const w = (5.0 - 3.5 * t1) * u;
+            const w = (6.6 - 4.0 * t1) * u;
             g.strokeStyle = pass === 0 ? "#ff5a24" : "rgba(255, 210, 170, 0.55)";
             g.lineWidth = pass === 0 ? w : Math.max(0.6, w * 0.32);
             g.beginPath();
@@ -660,17 +668,17 @@ export class RaveDancer {
         g.translate(tip.x, tip.y);
         g.rotate(Math.atan2(tip.y - prev.y, tip.x - prev.x));
         g.beginPath();
-        g.moveTo(-0.4 * u, 0);
-        g.quadraticCurveTo(-2.2 * u, -3.5 * u, 1.1 * u, -2.3 * u);
-        g.quadraticCurveTo(2.7 * u, -1.3 * u, 5.4 * u, 0);
-        g.quadraticCurveTo(2.7 * u, 1.3 * u, 1.1 * u, 2.3 * u);
-        g.quadraticCurveTo(-2.2 * u, 3.5 * u, -0.4 * u, 0);
+        g.moveTo(-0.6 * u, 0);
+        g.quadraticCurveTo(-3.2 * u, -5.6 * u, 1.4 * u, -3.4 * u);
+        g.quadraticCurveTo(3.8 * u, -2.0 * u, 8.6 * u, 0);
+        g.quadraticCurveTo(3.8 * u, 2.0 * u, 1.4 * u, 3.4 * u);
+        g.quadraticCurveTo(-3.2 * u, 5.6 * u, -0.6 * u, 0);
         g.closePath();
         g.lineJoin = "round";
         g.lineCap = "round";
         g.fillStyle = "#ff2a12";
         g.strokeStyle = "#ff2a12";
-        g.lineWidth = 1.2 * u;
+        g.lineWidth = 1.7 * u;
         g.fill();
         g.stroke();
         g.restore();
@@ -766,28 +774,6 @@ export class RaveDancer {
     ctx.lineWidth = 0.42 * u;
     ctx.lineCap = "round";
 
-    // Cleavage: a soft seam straight down the middle of the bust.
-    ctx.beginPath();
-    ctx.moveTo(shoulder.x, bustY - bustDrop * 1.05);
-    ctx.quadraticCurveTo(
-      shoulder.x + Math.sin(phase * 2) * 0.5 * u,
-      bustY,
-      shoulder.x,
-      bustY + bustDrop * 0.85
-    );
-    ctx.stroke();
-    // Under-bust creases, riding the spring so they bounce with her.
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(
-        shoulder.x + s * bustHalf * 0.52,
-        bustY + bustDrop * 0.30,
-        bustHalf * 0.56,
-        Math.PI * 0.12,
-        Math.PI * 0.88
-      );
-      ctx.stroke();
-    }
     // Collarbones.
     for (const s of [-1, 1]) {
       ctx.beginPath();
@@ -807,19 +793,73 @@ export class RaveDancer {
     ctx.arc(hipX, waist.y + 6.0 * u, 0.85 * u, 0, TAU);
     ctx.stroke();
     ctx.strokeStyle = `rgba(255, 120, 70, ${0.18 + 0.24 * glow})`;
-    // Hip creases: short, low-contrast hints only.
-    ctx.strokeStyle = `rgba(${backGlow}, ${0.12 + 0.16 * glow})`;
-    for (const s of [-1, 1]) {
+    // -- string slingshot bikini ----------------------------------------------
+    const stringColor = isAngel ? "rgba(236, 252, 255, 0.96)" : "rgba(255, 214, 122, 0.96)";
+    ctx.save();
+    ctx.strokeStyle = stringColor;
+    ctx.fillStyle = stringColor;
+    ctx.lineWidth = 0.5 * u;
+    ctx.lineCap = "round";
+    ctx.shadowBlur = 9 * u * (0.3 + 0.5 * glow);
+    ctx.shadowColor = stringColor;
+
+    // Top: two tiny triangles, halter strings to the neck, thin under-band.
+    for (const sd of [-1, 1]) {
+      const cx = shoulder.x + sd * bustHalf * 0.46;
+      const cy = bustY + bustDrop * 0.16;
+      const halfW = bustHalf * 0.21;
       ctx.beginPath();
-      ctx.moveTo(hipX + s * hipHalf * 0.72, hipY - 1.6 * u);
+      ctx.moveTo(cx - halfW, cy - bustDrop * 0.20);
+      ctx.lineTo(cx + halfW, cy - bustDrop * 0.20);
+      ctx.quadraticCurveTo(cx, cy + bustDrop * 0.26, cx - halfW, cy - bustDrop * 0.20);
+      ctx.closePath();
+      ctx.globalAlpha = 0.34;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + sd * halfW * 0.2, cy - bustDrop * 0.30);
       ctx.quadraticCurveTo(
-        hipX + s * hipHalf * 0.38,
-        hipY + 1.2 * u,
-        hipX + s * 2.4 * u,
-        hipY + 3.6 * u
+        neckBase.x + sd * 1.7 * u,
+        neckBase.y + 0.5 * u,
+        neckBase.x,
+        neckBase.y - 0.6 * u
       );
       ctx.stroke();
     }
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x - bustHalf * 0.90, bustY + bustDrop * 0.50);
+    ctx.quadraticCurveTo(
+      shoulder.x,
+      bustY + bustDrop * 0.74,
+      shoulder.x + bustHalf * 0.90,
+      bustY + bustDrop * 0.50
+    );
+    ctx.stroke();
+
+    // Bottoms: slingshot triangle plus the strings up over the hips.
+    ctx.beginPath();
+    ctx.moveTo(hipX - hipHalf * 0.30, hipY - 1.2 * u);
+    ctx.lineTo(hipX, hipY + 4.4 * u);
+    ctx.lineTo(hipX + hipHalf * 0.30, hipY - 1.2 * u);
+    ctx.closePath();
+    ctx.globalAlpha = 0.30;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.stroke();
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(hipX + sd * hipHalf * 0.30, hipY - 1.2 * u);
+      ctx.quadraticCurveTo(
+        hipX + sd * hipHalf * 0.94,
+        hipY - 6.4 * u,
+        hipX + sd * hipHalf * 0.52,
+        waist.y + 1.2 * u
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+
     // Knee creases only: no seams running up the thighs.
     for (const knee of [kneeL, kneeR]) {
       ctx.beginPath();
