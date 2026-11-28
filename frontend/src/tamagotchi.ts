@@ -191,6 +191,8 @@ export class TamagotchiAvatar {
   private orbitPhase = 0;
   private driftX = 0.5;
   private driftY = 0.5;
+  /** Scale the eyes/mouth were last painted at, for face-alignment consumers. */
+  private lastFaceScale = 1;
 
   private liveMouth: LiveMouthState | null = null;
   private visualConfig: BearVisualConfig = { ...DEFAULT_BEAR_VISUAL_CONFIG };
@@ -234,6 +236,15 @@ export class TamagotchiAvatar {
 
   public getVisualConfig(): BearVisualConfig {
     return { ...this.visualConfig };
+  }
+
+  /**
+   * Where the floating eyes and mouth were painted this frame, in normalised
+   * canvas space plus their drawing scale. Read-only: the face itself is
+   * untouched. Lets other layers reuse the exact same animated face.
+   */
+  public getFaceAnchor(): { x: number; y: number; scale: number } {
+    return { x: this.driftX, y: this.driftY, scale: this.lastFaceScale };
   }
 
   public setVisualConfig(patch: Partial<BearVisualConfig>): void {
@@ -1166,6 +1177,7 @@ export class TamagotchiAvatar {
     const vowel = this.vocalVowelFormant || meta?.vocalVowel || "";
     const isSinging = Boolean(meta?.vocalSyllable) || vocalsLevel >= 0.008;
     const scale = (Math.min(w, h) / 320) * perspective;
+    this.lastFaceScale = scale;
     const scaleX = scale;
     const scaleY = scale;
     const baseScale = scale;

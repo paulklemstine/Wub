@@ -1,14 +1,18 @@
 // -----------------------------------------------------------------------------
-// Rave Dancer: a red devil go-go girl who dances dead-centre of the lightshow.
+// Rave Dancer: a red-devil silhouette go-go girl pinned to the centre of the
+// lightshow, in the high-contrast White Zombie poster idiom: near-black body,
+// burning rim light, halftone grain, blood-red latex.
 //
-// Entirely procedural 2D canvas work, kept in its own module so the Wub
-// creature's eyes and mouth are never touched. She is pinned to the middle of
-// the stage (not to the drifting face), beat-locked to the transport, and every
-// body part is driven by the live stem analysers:
+// Her head wears the Wub creature's OWN animated eyes and mouth. Nothing in
+// tamagotchi.ts is redrawn or forked: this module composites the live face
+// buffer, aligned by the anchor the avatar reports each frame, so the waveform
+// eyes and the lip-sync mouth are literally the same pixels.
+//
+// Everything is beat-locked to the transport and driven by the stem analysers:
 //   drums -> hip pops, knee lift, chest bounce, tail crack
 //   bass  -> slow body roll, hair whip, thigh sway
-//   vocals-> arm pump height, shoulder shimmy, sparkle
-//   mix   -> hellfire glow + rim-light intensity
+//   vocals-> arm pump height, shoulder shimmy
+//   mix   -> rim-light and backlight intensity
 // Jiggle channels are damped springs, so kicks produce real overshoot instead
 // of a linear scale wobble.
 // -----------------------------------------------------------------------------
@@ -21,6 +25,12 @@ export interface RaveDancerEnv {
   mix: number;
   bpm: number;
   section: string;
+}
+
+export interface FaceAnchor {
+  x: number;
+  y: number;
+  scale: number;
 }
 
 const TAU = Math.PI * 2;
@@ -68,46 +78,36 @@ interface Pt {
   y: number;
 }
 
-/**
- * Tapered capsule (wide at `a`, narrow at `b`) filled with one shared body
- * gradient so the thigh/knee/shin joins never show a seam.
- */
-function limbShape(
+/** Tapered capsule (wide at `a`, narrow at `b`) filled with one shared body
+ *  gradient so thigh/knee/shin joins never show a seam. */
+function limbPath(
   ctx: CanvasRenderingContext2D,
   a: Pt,
   b: Pt,
   w1: number,
-  w2: number,
-  fill: string | CanvasGradient,
-  outline: string,
-  edge: number
+  w2: number
 ): void {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const th = Math.atan2(dy, dx);
+  const th = Math.atan2(b.y - a.y, b.x - a.x);
   const r1 = Math.max(0.5, w1 * 0.5);
   const r2 = Math.max(0.5, w2 * 0.5);
   ctx.beginPath();
   ctx.arc(a.x, a.y, r1, th + Math.PI * 0.5, th - Math.PI * 0.5, false);
   ctx.arc(b.x, b.y, r2, th - Math.PI * 0.5, th + Math.PI * 0.5, false);
   ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (edge > 0) {
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = edge;
-    ctx.stroke();
-  }
 }
 
 export class RaveDancer {
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
 
+  // The live Wub face buffer + where the eyes/mouth sit inside it.
+  private faceCanvas: HTMLCanvasElement | null = null;
+  private faceAnchor: FaceAnchor = { x: 0.5, y: 0.5, scale: 1 };
+
   private time = 0;
   private phase = 0;
 
-  // Damped springs: chest bounce, hip pop, hair whip, tail whip.
+  // Damped springs: chest bounce, hip pop, hair/tail whip.
   private chest = 0;
   private chestVel = 0;
   private hip = 0;
@@ -118,10 +118,21 @@ export class RaveDancer {
   private glow = 0;
   private lastKick = 0;
   private visible = true;
+  private dotPattern: CanvasPattern | null = null;
 
   public attach(canvas: HTMLCanvasElement | null): void {
     this.canvas = canvas;
     this.ctx = canvas ? canvas.getContext("2d") : null;
+  }
+
+  /** Point her at the creature's live face buffer. */
+  public attachFace(canvas: HTMLCanvasElement | null): void {
+    this.faceCanvas = canvas;
+  }
+
+  /** Tell her where the eyes and mouth were painted this frame. */
+  public setFaceAnchor(anchor: FaceAnchor): void {
+    this.faceAnchor = anchor;
   }
 
   public setVisible(on: boolean): void {
@@ -135,8 +146,6 @@ export class RaveDancer {
     const bpm = clamp(env.bpm || 126, 60, 200);
     this.phase += step * (bpm / 60) * TAU;
 
-    // Kick detection from the drum envelope: every rising edge above a floor
-    // punches the springs, so the body reacts on the hit, not on the frame.
     const kick = env.drums;
     const rising = kick > 0.28 && kick > this.lastKick + 0.05;
     this.lastKick = this.lastKick * 0.82 + kick * 0.18;
@@ -151,6 +160,21 @@ export class RaveDancer {
 
     const glowTarget = 0.25 + 0.75 * env.mix;
     this.glow += (glowTarget - this.glow) * Math.min(1, step * 6);
+  }
+
+  private pattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+    if (this.dotPattern) return this.dotPattern;
+    const tile = document.createElement("canvas");
+    tile.width = 6;
+    tile.height = 6;
+    const tctx = tile.getContext("2d");
+    if (!tctx) return null;
+    tctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+    tctx.beginPath();
+    tctx.arc(2.5, 2.5, 1.0, 0, TAU);
+    tctx.fill();
+    this.dotPattern = ctx.createPattern(tile, "repeat");
+    return this.dotPattern;
   }
 
   /** Paint her into the attached canvas, centred on the stage. */
@@ -170,53 +194,47 @@ export class RaveDancer {
     }
     ctx.clearRect(0, 0, w, h);
 
-    // She is ~90 units heel-to-horn; hold her at ~66% of the short axis.
     const u = Math.min(w, h) / 122;
     const originX = w * 0.5;
     const hipLineY = h * 0.60;
     const phase = this.phase;
     const glow = this.glow;
 
-    // White Zombie hellfire palette: crimson skin, black latex, molten gold.
-    const skinTop = "#ff9a6a";
-    const skinMid = "#e02a1c";
-    const skinLow = "#7d0a14";
-    const rim = `rgba(255, 196, 96, ${0.32 + 0.48 * glow})`;
-    const edge = `rgba(70, 0, 8, ${0.45 + 0.25 * glow})`;
-    const hairHi = "#ff3b2f";
-    const hairColor = "#2b0209";
-    const hairDark = "#12000a";
-    const gold = "#ffd76a";
-    const goldDeep = "#ff8c1a";
+    // White Zombie print palette: ink-black body, burning rim, blood latex.
+    const inkTop = "#2a0208";
+    const inkMid = "#12000a";
+    const inkLow = "#000000";
+    const rim = `rgba(255, 96, 40, ${0.45 + 0.5 * glow})`;
+    const rimHot = `rgba(255, 176, 90, ${0.35 + 0.5 * glow})`;
+    const blood = "#d81226";
+    const bloodDeep = "#6b020c";
+    const gold = "#ffcf5c";
 
-    // -- beat-locked pose -----------------------------------------------------
+    // -- pose ----------------------------------------------------------------
     const sway = Math.sin(phase);
     const double = Math.sin(phase * 2);
-    const bounce = double * 1.6 * (0.35 + 0.65 * this.hip);
-    const lean = 0.075 * sway + 0.05 * this.hip;
+    const bounce = double * 2.0 * (0.35 + 0.65 * this.hip);
+    const lean = 0.115 * sway + 0.07 * this.hip;
+    const bodyRoll = 0.115 * Math.sin(phase * 0.5) + 0.05 * this.hip;
 
-    const hipX = originX + sway * 4.4 * u;
+    const hipX = originX + sway * 6.5 * u;
     const hipY = hipLineY + bounce * u;
 
-    // -- skeleton -------------------------------------------------------------
     const thigh = 19 * u;
     const shin = 19 * u;
     const upperArm = 13 * u;
     const foreArm = 12 * u;
 
-    const hipL: Pt = { x: hipX - 4.6 * u, y: hipY - 1 * u };
-    const hipR: Pt = { x: hipX + 4.6 * u, y: hipY - 1 * u };
+    const hipL: Pt = { x: hipX - 4.8 * u, y: hipY - 1 * u };
+    const hipR: Pt = { x: hipX + 4.8 * u, y: hipY - 1 * u };
 
-    // Feet stay planted wide; the lift alternates with the beat for a stepping
-    // dance so she never looks like she is standing still.
-    const liftL = Math.max(0, Math.sin(phase)) * 6 * u * (0.4 + 0.6 * this.hip);
-    const liftR = Math.max(0, Math.sin(phase + Math.PI)) * 6 * u * (0.4 + 0.6 * this.hip);
-    const footL: Pt = { x: hipX - 10.5 * u + sway * 1.6 * u, y: hipLineY + 38 * u - liftL };
-    const footR: Pt = { x: hipX + 10.5 * u + sway * 1.6 * u, y: hipLineY + 38 * u - liftR };
+    const liftL = Math.max(0, Math.sin(phase)) * 7.5 * u * (0.4 + 0.6 * this.hip);
+    const liftR = Math.max(0, Math.sin(phase + Math.PI)) * 7.5 * u * (0.4 + 0.6 * this.hip);
+    const footL: Pt = { x: hipX - 11 * u + sway * 2.0 * u, y: hipLineY + 38 * u - liftL };
+    const footR: Pt = { x: hipX + 11 * u + sway * 2.0 * u, y: hipLineY + 38 * u - liftR };
     const kneeL = ik2(hipL.x, hipL.y, footL.x, footL.y, thigh, shin, -1);
     const kneeR = ik2(hipR.x, hipR.y, footR.x, footR.y, thigh, shin, 1);
 
-    // Torso: hips -> shoulders, leaning with the groove.
     const shoulder: Pt = {
       x: hipX + Math.sin(lean) * 27 * u,
       y: hipY - Math.cos(lean) * 27 * u,
@@ -225,256 +243,221 @@ export class RaveDancer {
       x: shoulder.x + Math.sin(lean) * 4.6 * u,
       y: shoulder.y - Math.cos(lean) * 4.6 * u,
     };
-    const headTilt = lean * 1.5 + double * 0.05;
+    const headTilt = lean * 1.6 + double * 0.06;
     const headR = 8.0 * u;
     const head: Pt = {
       x: neckBase.x + Math.sin(headTilt) * (headR + 2.2 * u),
-      y: neckBase.y - Math.cos(headTilt) * (headR + 2.2 * u),
+      y: neckBase.y - Math.cos(headTilt) * (headR + 2.2 * u) + Math.sin(phase * 2 + 0.8) * 1.1 * u,
     };
 
-    // Hands up, pumping: vocals raise the roof, drums punch it down.
     const pump = 0.5 + 0.5 * Math.sin(phase * 2);
     const armLift = 3.5 * u * (0.3 + 0.7 * clamp(glow, 0, 1));
     const handL: Pt = {
-      x: shoulder.x - (16 + 4 * pump) * u,
-      y: shoulder.y - (18 - 3.5 * pump) * u - armLift,
+      x: shoulder.x - (15 + 6 * pump) * u,
+      y: shoulder.y - (19 - 6 * pump) * u - armLift,
     };
     const handR: Pt = {
-      x: shoulder.x + (16 + 4 * (1 - pump)) * u,
-      y: shoulder.y - (18 - 3.5 * (1 - pump)) * u - armLift,
+      x: shoulder.x + (15 + 6 * (1 - pump)) * u,
+      y: shoulder.y - (19 - 6 * (1 - pump)) * u - armLift,
     };
     const shL: Pt = { x: shoulder.x - 6.8 * u, y: shoulder.y + 1.4 * u };
     const shR: Pt = { x: shoulder.x + 6.8 * u, y: shoulder.y + 1.4 * u };
     const elbowL = ik2(shL.x, shL.y, handL.x, handL.y, upperArm, foreArm, -1);
     const elbowR = ik2(shR.x, shR.y, handR.x, handR.y, upperArm, foreArm, 1);
 
-    // One body gradient for every limb: light from above, no joint seams.
-    const skinGrad = ctx.createLinearGradient(0, head.y - headR, 0, footL.y);
-    skinGrad.addColorStop(0, skinTop);
-    skinGrad.addColorStop(0.42, skinMid);
-    skinGrad.addColorStop(1, skinLow);
-
-    // -- hellfire floor glow --------------------------------------------------
-    const floorY = footL.y + 1 * u;
-    const floor = ctx.createRadialGradient(hipX, floorY, 1, hipX, floorY, 36 * u);
-    floor.addColorStop(0, `rgba(255, 110, 30, ${0.26 + 0.30 * glow})`);
-    floor.addColorStop(0.45, `rgba(220, 20, 40, ${0.16 + 0.20 * glow})`);
-    floor.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = floor;
+    // -- backlight halo (stays level; drawn before the roll) ------------------
+    const halo = ctx.createRadialGradient(hipX, hipY - 4 * u, 4 * u, hipX, hipY - 4 * u, 48 * u);
+    halo.addColorStop(0, `rgba(255, 40, 20, ${0.30 + 0.30 * glow})`);
+    halo.addColorStop(0.45, `rgba(150, 8, 20, ${0.16 + 0.18 * glow})`);
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.ellipse(hipX, floorY, 36 * u, 8.5 * u, 0, 0, TAU);
+    ctx.arc(hipX, hipY - 4 * u, 48 * u, 0, TAU);
     ctx.fill();
 
-    // -- devil tail (behind her, whipping with the low end) -------------------
+    // -- whole-body roll ------------------------------------------------------
+    ctx.save();
+    ctx.translate(hipX, hipY);
+    ctx.rotate(bodyRoll);
+    ctx.translate(-hipX, -hipY);
+
+    const inkGrad = ctx.createLinearGradient(0, head.y - headR * 2, 0, footL.y);
+    inkGrad.addColorStop(0, inkTop);
+    inkGrad.addColorStop(0.4, inkMid);
+    inkGrad.addColorStop(1, inkLow);
+
+    const dots = this.pattern(ctx);
+    const paint = (path: () => void, lw: number): void => {
+      path();
+      ctx.fillStyle = inkGrad;
+      ctx.fill();
+      if (dots) {
+        ctx.save();
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = dots;
+        path();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = lw;
+      ctx.shadowBlur = 12 * u * (0.35 + 0.65 * glow);
+      ctx.shadowColor = "#ff3a10";
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    };
+
+    // -- devil tail -----------------------------------------------------------
     const tailWhip = this.hair;
     const tailBase: Pt = { x: hipX + 3 * u, y: hipY + 1.5 * u };
     const t1: Pt = {
-      x: hipX + (14 + 6 * tailWhip) * u + sway * 1.5 * u,
-      y: hipY + (12 - 3 * tailWhip) * u,
+      x: hipX + (15 + 7 * tailWhip) * u + sway * 2 * u,
+      y: hipY + (12 - 4 * tailWhip) * u,
     };
     const t2: Pt = {
-      x: hipX + (6 - 10 * tailWhip) * u + sway * 2 * u,
-      y: hipY + (26 + 4 * tailWhip) * u,
+      x: hipX + (5 - 12 * tailWhip) * u + sway * 3 * u,
+      y: hipY + (27 + 5 * tailWhip) * u,
     };
     ctx.save();
-    ctx.shadowBlur = 12 * u * (0.4 + 0.6 * glow);
-    ctx.shadowColor = "#ff2a1a";
-    ctx.strokeStyle = "#ff2a1a";
+    ctx.shadowBlur = 14 * u * (0.4 + 0.6 * glow);
+    ctx.shadowColor = "#ff2a10";
+    ctx.strokeStyle = blood;
     ctx.lineCap = "round";
-    ctx.lineWidth = 3.2 * u;
+    ctx.lineWidth = 3.0 * u;
     ctx.beginPath();
     ctx.moveTo(tailBase.x, tailBase.y);
     ctx.quadraticCurveTo(t1.x, t1.y, t2.x, t2.y);
     ctx.stroke();
-    // Spade tip.
     ctx.translate(t2.x, t2.y);
-    const tipAng = Math.atan2(t2.y - t1.y, t2.x - t1.x);
-    ctx.rotate(tipAng);
-    ctx.fillStyle = "#e01414";
+    ctx.rotate(Math.atan2(t2.y - t1.y, t2.x - t1.x));
+    ctx.fillStyle = "#ff1a10";
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-3.0 * u, -4.2 * u, 5.4 * u, 0);
-    ctx.quadraticCurveTo(-3.0 * u, 4.2 * u, 0, 0);
+    ctx.quadraticCurveTo(-3.2 * u, -4.4 * u, 6.0 * u, 0);
+    ctx.quadraticCurveTo(-3.2 * u, 4.4 * u, 0, 0);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
 
-    // -- hair behind the body -------------------------------------------------
-    const hairWhip = this.hair * 8 * u;
+    // -- hair (ink silhouette, rim lit) --------------------------------------
+    const hairWhip = this.hair * 10 * u;
     ctx.save();
-    ctx.shadowBlur = 18 * u * (0.45 + glow);
-    ctx.shadowColor = hairHi;
-    const hairGrad = ctx.createLinearGradient(head.x, head.y - headR, head.x, head.y + 40 * u);
-    hairGrad.addColorStop(0, hairHi);
-    hairGrad.addColorStop(0.45, hairColor);
-    hairGrad.addColorStop(1, hairDark);
-    ctx.fillStyle = hairGrad;
+    ctx.fillStyle = "#06000a";
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 0.8 * u;
+    ctx.shadowBlur = 14 * u * (0.3 + 0.7 * glow);
+    ctx.shadowColor = "#ff2f18";
 
-    // Full mane behind the head and shoulders.
     ctx.beginPath();
     ctx.moveTo(head.x - headR * 1.05, head.y - headR * 0.2);
-    ctx.quadraticCurveTo(head.x - headR * 1.75, head.y + 12 * u, head.x - headR * 0.55, head.y + 15 * u);
-    ctx.quadraticCurveTo(head.x, head.y + 17 * u, head.x + headR * 0.55, head.y + 15 * u);
-    ctx.quadraticCurveTo(head.x + headR * 1.75, head.y + 12 * u, head.x + headR * 1.05, head.y - headR * 0.2);
+    ctx.quadraticCurveTo(head.x - headR * 1.85, head.y + 12 * u, head.x - headR * 0.55, head.y + 16 * u);
+    ctx.quadraticCurveTo(head.x, head.y + 18 * u, head.x + headR * 0.55, head.y + 16 * u);
+    ctx.quadraticCurveTo(head.x + headR * 1.85, head.y + 12 * u, head.x + headR * 1.05, head.y - headR * 0.2);
     ctx.quadraticCurveTo(head.x, head.y - headR * 1.5, head.x - headR * 1.05, head.y - headR * 0.2);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = "rgba(255, 70, 40, 0.75)";
-    ctx.lineWidth = 0.7 * u;
     ctx.stroke();
 
-    // High side ponytail, cracking like a whip on the bass.
     const tieX = head.x - headR * 0.9;
     const tieY = head.y - headR * 0.5;
     ctx.beginPath();
     ctx.moveTo(tieX + 2 * u, tieY - 1 * u);
     ctx.quadraticCurveTo(
-      tieX - 8 * u - hairWhip * 0.35,
-      tieY + 10 * u,
+      tieX - 9 * u - hairWhip * 0.4,
+      tieY + 11 * u,
       tieX - 2 * u - hairWhip,
-      tieY + 28 * u
+      tieY + 30 * u
     );
     ctx.quadraticCurveTo(
       tieX + 9 * u - hairWhip * 0.2,
-      tieY + 14 * u,
+      tieY + 15 * u,
       tieX + 5 * u,
       tieY + 1 * u
     );
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = "rgba(255, 80, 45, 0.8)";
-    ctx.lineWidth = 0.7 * u;
     ctx.stroke();
     ctx.restore();
 
-    // -- legs -----------------------------------------------------------------
-    limbShape(ctx, hipL, kneeL, 9.2 * u, 6.2 * u, skinGrad, edge, 0.8 * u);
-    limbShape(ctx, kneeL, footL, 6.0 * u, 3.6 * u, skinGrad, edge, 0.8 * u);
-    limbShape(ctx, hipR, kneeR, 9.2 * u, 6.2 * u, skinGrad, edge, 0.8 * u);
-    limbShape(ctx, kneeR, footR, 6.0 * u, 3.6 * u, skinGrad, edge, 0.8 * u);
-    // Hoof-ish heels.
+    // -- legs ----------------------------------------------------------------
+    paint(() => limbPath(ctx, hipL, kneeL, 9.6 * u, 6.4 * u), 1.0 * u);
+    paint(() => limbPath(ctx, kneeL, footL, 6.2 * u, 3.6 * u), 1.0 * u);
+    paint(() => limbPath(ctx, hipR, kneeR, 9.6 * u, 6.4 * u), 1.0 * u);
+    paint(() => limbPath(ctx, kneeR, footR, 6.2 * u, 3.6 * u), 1.0 * u);
     for (const f of [footL, footR]) {
       ctx.beginPath();
-      ctx.ellipse(f.x, f.y + 0.8 * u, 2.9 * u, 1.6 * u, 0, 0, TAU);
-      ctx.fillStyle = "#4a0308";
+      ctx.ellipse(f.x, f.y + 0.8 * u, 3.0 * u, 1.7 * u, 0, 0, TAU);
+      ctx.fillStyle = "#050002";
       ctx.fill();
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 0.6 * u;
+      ctx.stroke();
     }
 
-    // -- torso (hourglass) ----------------------------------------------------
+    // -- torso (hourglass silhouette) ----------------------------------------
     const waist: Pt = {
-      x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u,
+      x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 1.1 * u,
       y: (hipY + shoulder.y) * 0.5,
     };
-    const hipHalf = 9.8 * u * (1 + 0.07 * this.hip);
-    const waistHalf = 4.1 * u;
-    const shHalf = 7.6 * u;
-    const bustL: Pt = { x: shoulder.x - 6.6 * u, y: shoulder.y + 7.2 * u };
-    const bustR: Pt = { x: shoulder.x + 6.6 * u, y: shoulder.y + 7.2 * u };
+    const hipHalf = 10.4 * u * (1 + 0.07 * this.hip);
+    const waistHalf = 3.7 * u;
+    const shHalf = 7.8 * u;
+    const bustL: Pt = { x: shoulder.x - 6.8 * u, y: shoulder.y + 7.4 * u };
+    const bustR: Pt = { x: shoulder.x + 6.8 * u, y: shoulder.y + 7.4 * u };
 
-    ctx.beginPath();
-    ctx.moveTo(hipX - hipHalf, hipY + 1 * u);
-    ctx.bezierCurveTo(
-      hipX - hipHalf * 0.98, hipY - 5.5 * u,
-      waist.x - waistHalf * 1.1, waist.y + 3 * u,
-      waist.x - waistHalf, waist.y
-    );
-    ctx.bezierCurveTo(
-      waist.x - waistHalf, waist.y - 4.5 * u,
-      bustL.x - 1.2 * u, bustL.y + 1.5 * u,
-      shoulder.x - shHalf, shoulder.y
-    );
-    ctx.quadraticCurveTo(shoulder.x, shoulder.y - 2.4 * u, shoulder.x + shHalf, shoulder.y);
-    ctx.bezierCurveTo(
-      bustR.x + 1.2 * u, bustR.y + 1.5 * u,
-      waist.x + waistHalf, waist.y - 4.5 * u,
-      waist.x + waistHalf, waist.y
-    );
-    ctx.bezierCurveTo(
-      waist.x + waistHalf * 1.1, waist.y + 3 * u,
-      hipX + hipHalf * 0.98, hipY - 5.5 * u,
-      hipX + hipHalf, hipY + 1 * u
-    );
-    ctx.quadraticCurveTo(hipX, hipY + 6 * u, hipX - hipHalf, hipY + 1 * u);
-    ctx.closePath();
+    const torsoPath = (): void => {
+      ctx.beginPath();
+      ctx.moveTo(hipX - hipHalf, hipY + 1 * u);
+      ctx.bezierCurveTo(
+        hipX - hipHalf * 0.98, hipY - 5.5 * u,
+        waist.x - waistHalf * 1.15, waist.y + 3 * u,
+        waist.x - waistHalf, waist.y
+      );
+      ctx.bezierCurveTo(
+        waist.x - waistHalf, waist.y - 4.5 * u,
+        bustL.x - 1.2 * u, bustL.y + 1.5 * u,
+        shoulder.x - shHalf, shoulder.y
+      );
+      ctx.quadraticCurveTo(shoulder.x, shoulder.y - 2.4 * u, shoulder.x + shHalf, shoulder.y);
+      ctx.bezierCurveTo(
+        bustR.x + 1.2 * u, bustR.y + 1.5 * u,
+        waist.x + waistHalf, waist.y - 4.5 * u,
+        waist.x + waistHalf, waist.y
+      );
+      ctx.bezierCurveTo(
+        waist.x + waistHalf * 1.15, waist.y + 3 * u,
+        hipX + hipHalf * 0.98, hipY - 5.5 * u,
+        hipX + hipHalf, hipY + 1 * u
+      );
+      ctx.quadraticCurveTo(hipX, hipY + 6 * u, hipX - hipHalf, hipY + 1 * u);
+      ctx.closePath();
+    };
+    paint(torsoPath, 1.1 * u);
 
-    ctx.save();
-    ctx.shadowBlur = 16 * u * (0.3 + 0.7 * glow);
-    ctx.shadowColor = "rgba(255, 60, 30, 0.9)";
-    ctx.fillStyle = skinGrad;
-    ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = edge;
-    ctx.lineWidth = 0.9 * u;
-    ctx.stroke();
-
-    // Navel + waist shading so the silhouette reads as skin, not paper.
-    ctx.save();
-    ctx.fillStyle = "rgba(90, 0, 10, 0.28)";
-    ctx.beginPath();
-    ctx.ellipse(waist.x, waist.y + 5.6 * u, 0.55 * u, 1.4 * u, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-
-    // -- bikini bottoms: black latex with molten gold ties --------------------
-    const latex = ctx.createLinearGradient(hipX, hipY - 6 * u, hipX, hipY + 8 * u);
-    latex.addColorStop(0, "#3a0410");
-    latex.addColorStop(0.45, "#12000a");
-    latex.addColorStop(1, "#000000");
-    ctx.save();
-    ctx.shadowBlur = 10 * u * (0.35 + 0.65 * glow);
-    ctx.shadowColor = "#ff3a1a";
-    ctx.fillStyle = latex;
-    ctx.beginPath();
-    ctx.moveTo(hipX - hipHalf * 0.92, hipY - 3.6 * u);
-    ctx.quadraticCurveTo(hipX - hipHalf * 0.34, hipY + 1 * u, hipX, hipY + 7.4 * u);
-    ctx.quadraticCurveTo(hipX + hipHalf * 0.34, hipY + 1 * u, hipX + hipHalf * 0.92, hipY - 3.6 * u);
-    ctx.quadraticCurveTo(hipX, hipY - 7.2 * u, hipX - hipHalf * 0.92, hipY - 3.6 * u);
-    ctx.closePath();
-    ctx.fill();
-    // Gold trim + hip ties.
-    ctx.strokeStyle = "rgba(255, 196, 70, 0.95)";
-    ctx.lineWidth = 0.5 * u;
-    ctx.beginPath();
-    ctx.moveTo(hipX - hipHalf * 0.92, hipY - 3.6 * u);
-    ctx.quadraticCurveTo(hipX, hipY - 7.2 * u, hipX + hipHalf * 0.92, hipY - 3.6 * u);
-    ctx.moveTo(hipX - hipHalf * 0.92, hipY - 3.6 * u);
-    ctx.lineTo(hipX - hipHalf * 1.14, hipY - 6.6 * u);
-    ctx.moveTo(hipX + hipHalf * 0.92, hipY - 3.6 * u);
-    ctx.lineTo(hipX + hipHalf * 1.14, hipY - 6.6 * u);
-    ctx.stroke();
-    ctx.restore();
-
-    // -- chest (audio-reactive jiggle) ---------------------------------------
+    // -- chest (audio-reactive jiggle, silhouette with rim only) -------------
     const chestDrive = clamp(this.chest, 0, 1.5);
-    const chestW = 5.5 * u * (1 + 0.10 * chestDrive);
-    const chestH = 5.1 * u * (1 + 0.16 * chestDrive);
+    const chestW = 6.0 * u * (1 + 0.10 * chestDrive);
+    const chestH = 5.5 * u * (1 + 0.16 * chestDrive);
     const chestY = shoulder.y + 9.0 * u - chestDrive * 0.7 * u;
-    const chestSpread = 5.2 * u;
+    const chestSpread = 5.4 * u;
     const chestTilt = lean * 0.8;
 
     for (const side of [-1, 1]) {
       const cxp = shoulder.x + side * chestSpread;
       const cyp = chestY + side * chestTilt * u;
-      const g = ctx.createRadialGradient(
-        cxp - chestW * 0.28, cyp - chestH * 0.42, 1,
-        cxp, cyp, chestW * 1.3
-      );
-      g.addColorStop(0, skinTop);
-      g.addColorStop(0.55, skinMid);
-      g.addColorStop(1, "rgba(120, 12, 26, 0.95)");
-      ctx.fillStyle = g;
       ctx.beginPath();
       ctx.ellipse(cxp, cyp, chestW, chestH, side * -0.20, 0, TAU);
+      ctx.fillStyle = inkGrad;
       ctx.fill();
       ctx.strokeStyle = rim;
-      ctx.lineWidth = 0.5 * u;
+      ctx.lineWidth = 0.9 * u;
       ctx.stroke();
     }
 
-    // -- bikini top: black latex triangles, gold strings ----------------------
+    // -- blood latex bikini --------------------------------------------------
     ctx.save();
-    ctx.shadowBlur = 10 * u * (0.35 + 0.65 * glow);
-    ctx.shadowColor = "#ff3a1a";
+    ctx.shadowBlur = 12 * u * (0.35 + 0.65 * glow);
+    ctx.shadowColor = "#ff1a10";
     for (const side of [-1, 1]) {
       const cxp = shoulder.x + side * chestSpread;
       const cyp = chestY + side * chestTilt * u;
@@ -487,17 +470,17 @@ export class RaveDancer {
       ctx.quadraticCurveTo(cxp - halfW * 0.34, cyp + chestH * 0.72, cxp - halfW, topY);
       ctx.closePath();
       const bg = ctx.createLinearGradient(cxp, topY, cxp, cyp + chestH);
-      bg.addColorStop(0, "#3a0410");
-      bg.addColorStop(0.5, "#12000a");
-      bg.addColorStop(1, "#000000");
+      bg.addColorStop(0, "#ff3a2a");
+      bg.addColorStop(0.55, blood);
+      bg.addColorStop(1, bloodDeep);
       ctx.fillStyle = bg;
       ctx.fill();
-      ctx.strokeStyle = "rgba(255, 196, 70, 0.9)";
-      ctx.lineWidth = 0.42 * u;
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 0.4 * u;
       ctx.stroke();
-      // Halter string up to the neck.
-      ctx.strokeStyle = "rgba(255, 196, 70, 0.85)";
-      ctx.lineWidth = 0.35 * u;
+      // Halter string.
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 0.32 * u;
       ctx.beginPath();
       ctx.moveTo(cxp - side * halfW * 0.15, topY);
       ctx.quadraticCurveTo(
@@ -508,37 +491,38 @@ export class RaveDancer {
       );
       ctx.stroke();
     }
-    // Center knot + tiny ember gem.
+    // Bottoms.
+    ctx.beginPath();
+    ctx.moveTo(hipX - hipHalf * 0.92, hipY - 3.6 * u);
+    ctx.quadraticCurveTo(hipX - hipHalf * 0.34, hipY + 1 * u, hipX, hipY + 7.2 * u);
+    ctx.quadraticCurveTo(hipX + hipHalf * 0.34, hipY + 1 * u, hipX + hipHalf * 0.92, hipY - 3.6 * u);
+    ctx.quadraticCurveTo(hipX, hipY - 7.2 * u, hipX - hipHalf * 0.92, hipY - 3.6 * u);
+    ctx.closePath();
+    const botGrad = ctx.createLinearGradient(hipX, hipY - 4 * u, hipX, hipY + 8 * u);
+    botGrad.addColorStop(0, "#ff3a2a");
+    botGrad.addColorStop(1, bloodDeep);
+    ctx.fillStyle = botGrad;
+    ctx.fill();
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 0.4 * u;
+    ctx.stroke();
+    // Center knot.
     ctx.beginPath();
     ctx.arc(shoulder.x, chestY - chestH * 0.68, 1.0 * u, 0, TAU);
     ctx.fillStyle = gold;
     ctx.fill();
     ctx.restore();
 
-    // -- neck + choker --------------------------------------------------------
-    limbShape(ctx, neckBase, head, 4.6 * u, 4.2 * u, skinGrad, edge, 0.7 * u);
-    ctx.save();
-    ctx.strokeStyle = "#14000a";
-    ctx.lineWidth = 1.5 * u;
-    ctx.beginPath();
-    ctx.arc(neckBase.x + Math.sin(headTilt) * 2 * u, neckBase.y - 1.2 * u, 2.6 * u, 0.15, Math.PI - 0.15);
-    ctx.stroke();
-    ctx.fillStyle = "#ff2a10";
-    ctx.shadowBlur = 10 * u * (0.4 + 0.6 * glow);
-    ctx.shadowColor = "#ff6a00";
-    ctx.beginPath();
-    ctx.arc(neckBase.x + Math.sin(headTilt) * 2 * u, neckBase.y + 1.2 * u, 0.8 * u, 0, TAU);
-    ctx.fill();
-    ctx.restore();
+    // -- neck ----------------------------------------------------------------
+    paint(() => limbPath(ctx, neckBase, head, 4.6 * u, 4.2 * u), 0.8 * u);
 
-    // -- arms -----------------------------------------------------------------
-    limbShape(ctx, shL, elbowL, 5.0 * u, 3.8 * u, skinGrad, edge, 0.7 * u);
-    limbShape(ctx, elbowL, handL, 3.8 * u, 2.8 * u, skinGrad, edge, 0.7 * u);
-    limbShape(ctx, shR, elbowR, 5.0 * u, 3.8 * u, skinGrad, edge, 0.7 * u);
-    limbShape(ctx, elbowR, handR, 3.8 * u, 2.8 * u, skinGrad, edge, 0.7 * u);
-    // Glow bracelets on the wrists.
+    // -- arms ----------------------------------------------------------------
+    paint(() => limbPath(ctx, shL, elbowL, 5.0 * u, 3.8 * u), 0.9 * u);
+    paint(() => limbPath(ctx, elbowL, handL, 3.8 * u, 2.8 * u), 0.9 * u);
+    paint(() => limbPath(ctx, shR, elbowR, 5.0 * u, 3.8 * u), 0.9 * u);
+    paint(() => limbPath(ctx, elbowR, handR, 3.8 * u, 2.8 * u), 0.9 * u);
     ctx.save();
-    ctx.shadowBlur = 14 * u * (0.4 + 0.6 * glow);
+    ctx.shadowBlur = 16 * u * (0.4 + 0.6 * glow);
     ctx.shadowColor = "#ffb000";
     ctx.strokeStyle = "rgba(255, 210, 120, 0.95)";
     ctx.lineWidth = 1.4 * u;
@@ -549,36 +533,20 @@ export class RaveDancer {
     }
     ctx.restore();
 
-    // -- head ----------------------------------------------------------------
-    ctx.save();
-    ctx.shadowBlur = 14 * u * (0.3 + 0.7 * glow);
-    ctx.shadowColor = "rgba(255, 70, 30, 0.9)";
-    const faceGrad = ctx.createRadialGradient(
-      head.x - headR * 0.3, head.y - headR * 0.4, 1,
-      head.x, head.y, headR * 1.25
-    );
-    faceGrad.addColorStop(0, skinTop);
-    faceGrad.addColorStop(0.7, skinMid);
-    faceGrad.addColorStop(1, "#a5141a");
-    ctx.fillStyle = faceGrad;
+    // -- head: solid ink silhouette ------------------------------------------
     ctx.beginPath();
-    ctx.ellipse(head.x, head.y, headR * 0.93, headR, headTilt, 0, TAU);
+    ctx.ellipse(head.x, head.y, headR * 0.95, headR, headTilt, 0, TAU);
+    ctx.fillStyle = "#08000c";
     ctx.fill();
-    ctx.restore();
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 0.9 * u;
+    ctx.stroke();
 
     // -- horns ---------------------------------------------------------------
     ctx.save();
     ctx.shadowBlur = 12 * u * (0.4 + 0.6 * glow);
     ctx.shadowColor = "#ff4a10";
     for (const side of [-1, 1]) {
-      const hornGrad = ctx.createLinearGradient(
-        head.x + side * headR * 0.4, head.y - headR * 0.8,
-        head.x + side * headR * 1.3, head.y - headR * 2.0
-      );
-      hornGrad.addColorStop(0, "#3a0308");
-      hornGrad.addColorStop(0.55, "#7d0a14");
-      hornGrad.addColorStop(1, "#ff7a2a");
-      ctx.fillStyle = hornGrad;
       ctx.beginPath();
       ctx.moveTo(head.x + side * headR * 0.40, head.y - headR * 0.70);
       ctx.quadraticCurveTo(
@@ -590,18 +558,19 @@ export class RaveDancer {
         head.x + side * headR * 0.16, head.y - headR * 0.94
       );
       ctx.closePath();
+      ctx.fillStyle = "#0a0004";
       ctx.fill();
-      ctx.strokeStyle = "rgba(255, 150, 70, 0.55)";
-      ctx.lineWidth = 0.4 * u;
+      ctx.strokeStyle = rimHot;
+      ctx.lineWidth = 0.5 * u;
       ctx.stroke();
     }
     ctx.restore();
 
-    // Side-swept fringe + fiery visor + fanged smirk.
+    // -- fringe over the scalp ----------------------------------------------
     ctx.save();
     ctx.translate(head.x, head.y);
     ctx.rotate(headTilt);
-    ctx.fillStyle = hairColor;
+    ctx.fillStyle = "#06000a";
     ctx.beginPath();
     ctx.moveTo(-headR * 1.02, -headR * 0.18);
     ctx.quadraticCurveTo(-headR * 0.9, -headR * 1.05, headR * 0.15, -headR * 0.98);
@@ -610,35 +579,37 @@ export class RaveDancer {
     ctx.quadraticCurveTo(-headR * 0.5, -headR * 0.52, -headR * 1.02, -headR * 0.18);
     ctx.closePath();
     ctx.fill();
-
-    const visorY = -headR * 0.06;
-    const visorGrad = ctx.createLinearGradient(-headR, visorY, headR, visorY);
-    visorGrad.addColorStop(0, "rgba(255, 60, 20, 0.95)");
-    visorGrad.addColorStop(0.5, "rgba(255, 235, 140, 0.98)");
-    visorGrad.addColorStop(1, "rgba(255, 120, 0, 0.95)");
-    ctx.fillStyle = visorGrad;
-    ctx.shadowBlur = 14 * u * (0.4 + 0.6 * glow);
-    ctx.shadowColor = "#ff7a00";
-    ctx.beginPath();
-    ctx.roundRect(-headR * 0.64, visorY - headR * 0.15, headR * 1.28, headR * 0.31, headR * 0.13);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    // Smirk with a hint of fang.
-    ctx.strokeStyle = "rgba(60, 0, 6, 0.9)";
-    ctx.lineWidth = 0.5 * u;
-    ctx.beginPath();
-    ctx.arc(0, headR * 0.30, headR * 0.30, 0.28, Math.PI - 0.28);
+    ctx.strokeStyle = "rgba(255, 70, 40, 0.55)";
+    ctx.lineWidth = 0.4 * u;
     ctx.stroke();
-    ctx.fillStyle = "#fff6e0";
-    ctx.beginPath();
-    ctx.moveTo(-headR * 0.16, headR * 0.42);
-    ctx.lineTo(-headR * 0.05, headR * 0.62);
-    ctx.lineTo(headR * 0.03, headR * 0.42);
-    ctx.closePath();
-    ctx.fill();
     ctx.restore();
 
-    // -- ember motes rising around her ---------------------------------------
+    // -- THE WUB CREATURE'S OWN EYES AND MOUTH -------------------------------
+    // Composite the live face buffer, aligned on the anchor the avatar reports.
+    // Additive blending drops the buffer's empty pixels, so only the glowing
+    // waveform eyes and lip-synced mouth land on her silhouette.
+    if (this.faceCanvas) {
+      const src = this.faceCanvas;
+      const a = this.faceAnchor;
+      const fx = a.x * src.width;
+      const fy = a.y * src.height;
+      // Measured on the live buffer: the eyes+mouth span ~104*scale wide and
+      // sit ~10*scale above their anchor point.
+      const faceW = 104 * (a.scale || 1);
+      const k = (13.2 * u) / Math.max(1, faceW);
+      const faceCentreLift = 10 * (a.scale || 1) * k;
+      ctx.save();
+      ctx.translate(head.x, head.y + faceCentreLift + 0.9 * u);
+      ctx.rotate(headTilt * 0.5);
+      ctx.scale(k, k);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.drawImage(src, -fx, -fy);
+      ctx.restore();
+    }
+
+    ctx.restore(); // body roll
+
+    // -- ember motes ---------------------------------------------------------
     ctx.save();
     for (let k = 0; k < 11; k++) {
       const rise = (this.time * (0.22 + k * 0.02) + k * 0.09) % 1;

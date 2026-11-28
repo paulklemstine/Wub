@@ -366,6 +366,10 @@ class WubApp {
       this.raveDancer.attach(
         document.getElementById("rave-dancer-canvas") as HTMLCanvasElement | null
       );
+      // She wears the creature's own animated eyes and mouth.
+      this.raveDancer.attachFace(
+        document.getElementById("tamagotchi-canvas") as HTMLCanvasElement | null
+      );
     } catch (e) {
       console.warn("Rave dancer init failed:", e);
     }
@@ -2673,6 +2677,10 @@ class WubApp {
         },
         elapsed / 1000
       );
+      // Align her head to where the creature painted its eyes and mouth.
+      if (this.tamagotchi !== null) {
+        this.raveDancer.setFaceAnchor(this.tamagotchi.getFaceAnchor());
+      }
       this.raveDancer.draw();
     }
 
