@@ -11,7 +11,6 @@ export type BearMouthStyle = "real" | "acid" | "cyber";
 export interface BearVisualConfig {
   showHalo: boolean;
   showBikini: boolean;
-  showPasties: boolean;
   mouthStyle: BearMouthStyle;
   danceGain: number;
   mouthGain: number;
@@ -20,7 +19,6 @@ export interface BearVisualConfig {
 const DEFAULT_BEAR_VISUAL_CONFIG: BearVisualConfig = {
   showHalo: true,
   showBikini: true,
-  showPasties: true,
   mouthStyle: "real",
   danceGain: 1.0,
   mouthGain: 1.0,
@@ -191,7 +189,6 @@ export class TamagotchiAvatar {
   // The lone "eye + mouth" creature drifts across the visualiser, nudged by
   // the same spectrum that drives the background image.
   private orbitPhase = 0;
-  private pastieSpin = 0;
   private driftX = 0.5;
   private driftY = 0.5;
 
@@ -256,19 +253,6 @@ export class TamagotchiAvatar {
         const idx = styles.indexOf(this.visualConfig.mouthStyle);
         this.visualConfig.mouthStyle = styles[(idx + 1) % styles.length];
         syncMouth();
-      });
-    }
-
-    const pastiesBtn = document.getElementById("btn-bear-pasties");
-    if (pastiesBtn) {
-      const syncPasties = () => {
-        pastiesBtn.textContent = `PASTIES: ${this.visualConfig.showPasties ? "ON" : "OFF"}`;
-        pastiesBtn.classList.toggle("active", this.visualConfig.showPasties);
-      };
-      syncPasties();
-      pastiesBtn.addEventListener("click", () => {
-        this.visualConfig.showPasties = !this.visualConfig.showPasties;
-        syncPasties();
       });
     }
 
@@ -1163,9 +1147,7 @@ export class TamagotchiAvatar {
     this.orbitPhase += dt * (0.34 + 0.42 * (bass + treble) + 0.18 * mid);
     const phase = this.orbitPhase;
     const spread = 0.17 + 0.09 * bass;
-    // Damp the vertical float when the bust is on so the chest never rides
-    // down into the bottom edge of the creature buffer.
-    const lift = (0.12 + 0.07 * treble) * (this.visualConfig.showPasties ? 0.55 : 1);
+    const lift = 0.12 + 0.07 * treble;
     this.driftX = 0.5 + spread * Math.sin(phase);
     this.driftY = 0.5 + lift * Math.sin(phase * 2) * Math.cos(phase * 0.5);
     const depth = 0.5 + 0.5 * Math.cos(phase * 2 + 0.6);
@@ -1596,122 +1578,6 @@ export class TamagotchiAvatar {
       ctx.restore();
     }
     ctx.restore();
-
-    // -------------------------------------------------------------------------
-    // 4B. BURLESQUE BUST WITH SPINNING PASTIES (AUDIO-REACTIVE TOPLESS GLAM)
-    // -------------------------------------------------------------------------
-    if (vis.showPasties) {
-      const mixEnv = this.mixEnv;
-      const mixPunch = this.mixPunch;
-      // Tassels twirl with the tempo; hype + kick make them whirl.
-      const hype = Math.min(1.4, mixEnv + mixPunch * 0.8);
-      this.pastieSpin += dt * (bpm / 60) * Math.PI * (0.5 + 1.6 * hype);
-      const bounce = (Math.min(1.3, drumLevel * 1.2) * 5.0 + mixPunch * 1.8) * scaleY;
-      const jiggle = 1 + 0.05 * Math.min(1.3, drumLevel * 1.2) * Math.sin(t * 9.0);
-      const bx = cx;
-      const by = Math.min(cy + 78 * scaleY, h - 40 * scaleY) - bounce;
-      const mw = 25 * scaleX;
-      const mh = 21 * scaleY * jiggle;
-      const spreadX = 27 * scaleX;
-
-      ctx.save();
-      // Two plush neon mounds, each lit from its own upper-left.
-      for (const side of [-1, 1]) {
-        const mx = bx + side * spreadX;
-        const mound = ctx.createRadialGradient(
-          mx - mw * 0.30, by - mh * 0.45, 1,
-          mx, by, mw * 1.15
-        );
-        mound.addColorStop(0.0, "rgba(255, 226, 244, 0.97)");
-        mound.addColorStop(0.45, "rgba(255, 132, 200, 0.86)");
-        mound.addColorStop(0.85, "rgba(214, 40, 150, 0.52)");
-        mound.addColorStop(1.0, "rgba(150, 10, 100, 0.0)");
-        ctx.beginPath();
-        ctx.ellipse(mx, by, mw, mh, side * -0.16, 0, Math.PI * 2);
-        ctx.fillStyle = mound;
-        ctx.fill();
-      }
-      // Cleavage crease.
-      const crease = ctx.createLinearGradient(bx, by - mh * 0.7, bx, by + mh * 0.6);
-      crease.addColorStop(0.0, "rgba(120, 0, 60, 0.0)");
-      crease.addColorStop(0.5, "rgba(110, 0, 55, 0.40)");
-      crease.addColorStop(1.0, "rgba(90, 0, 45, 0.0)");
-      ctx.fillStyle = crease;
-      ctx.beginPath();
-      ctx.ellipse(bx, by - mh * 0.05, mw * 0.17, mh * 0.80, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Under-boob rim light so the shape reads as a chest, not two circles.
-      ctx.strokeStyle = "rgba(255, 180, 225, 0.9)";
-      ctx.lineWidth = 1.5;
-      ctx.shadowBlur = 10 + 14 * hype;
-      ctx.shadowColor = "#ff2e93";
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.ellipse(bx + side * spreadX, by, mw, mh, side * -0.16, Math.PI * 0.08, Math.PI * 0.92);
-        ctx.stroke();
-      }
-      ctx.shadowBlur = 0;
-
-      // Pasties: gold star-bursts that flare when she sings, plus twirling tassels.
-      const sparkle = 0.45 + 0.55 * Math.min(1, vocalsLevel * 2.2 + mixPunch * 0.6);
-      const tasselLen = (12 + 8 * hype) * baseScale;
-      for (const side of [-1, 1]) {
-        const px = bx + side * spreadX;
-        const py = by - mh * 0.30;
-        ctx.save();
-        ctx.translate(px, py);
-        // Star-burst pastie.
-        ctx.shadowBlur = 12 * sparkle + 6;
-        ctx.shadowColor = "#ffd76a";
-        ctx.fillStyle = "#ffe9a8";
-        ctx.beginPath();
-        const spikes = 8;
-        const pr1 = 8.2 * baseScale * (0.9 + 0.25 * sparkle);
-        const pr2 = pr1 * 0.45;
-        for (let k = 0; k < spikes * 2; k++) {
-          const a = (k / (spikes * 2)) * Math.PI * 2 + t * 0.8 * side;
-          const rr = k % 2 === 0 ? pr1 : pr2;
-          const vx = Math.cos(a) * rr;
-          const vy = Math.sin(a) * rr;
-          if (k === 0) ctx.moveTo(vx, vy);
-          else ctx.lineTo(vx, vy);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = "#ff9d00";
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-        // Twirling tassels: mirrored spin, 3 strands each, swirling outward
-        // and foreshortening as they come round (cos reach) like a real act.
-        const dir = side > 0 ? 1 : -1;
-        for (let k = 0; k < 3; k++) {
-          const a = dir * this.pastieSpin + (k * Math.PI * 2) / 3;
-          const reach = tasselLen * (0.55 + 0.45 * Math.abs(Math.cos(a)));
-          const tx = Math.cos(a) * reach;
-          const ty = Math.sin(a) * reach * 0.85 + tasselLen * 0.45;
-          const swirl = 7 * scaleY * Math.sin(a * 2 + k);
-          const tGrad = ctx.createLinearGradient(0, 0, tx, ty);
-          tGrad.addColorStop(0, "#fff7d6");
-          tGrad.addColorStop(1, "#ff2e93");
-          ctx.strokeStyle = tGrad;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.quadraticCurveTo(
-            tx * 0.45 - Math.sin(a) * swirl,
-            ty * 0.55 + Math.cos(a) * swirl,
-            tx, ty
-          );
-          ctx.stroke();
-          ctx.fillStyle = "#ffffff";
-          ctx.beginPath();
-          ctx.arc(tx, ty, 1.6 * baseScale, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-      ctx.restore();
-    }
 
     void rmsLevel;
   }
