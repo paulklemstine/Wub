@@ -232,8 +232,8 @@ export class RaveDancer {
     const punch = rising ? Math.min(1, kick * 1.35) : 0;
 
     // Softer springs + bigger drive = perkier, bouncier breasts.
-    const chestTarget = 0.20 * env.bass + 0.80 * punch;
-    [this.chest, this.chestVel] = spring(this.chest, this.chestVel, chestTarget, 150, 8.5, step);
+    const chestTarget = 0.26 * env.bass + 1.15 * punch;
+    [this.chest, this.chestVel] = spring(this.chest, this.chestVel, chestTarget, 128, 6.8, step);
     const hipTarget = 0.22 * env.drums + 0.55 * punch;
     [this.hip, this.hipVel] = spring(this.hip, this.hipVel, hipTarget, 190, 10, step);
     const hairTarget = 0.5 * env.bass + 0.25 * env.mix;
@@ -379,12 +379,16 @@ export class RaveDancer {
 
     // Full frontal: one continuous hourglass, bust carved into the same edge so
     // there are no glued-on lumps. Exaggerated on purpose.
-    const hipHalf = 10.7 * u * (1 + 0.06 * this.hip + twerk * 0.05);
-    const waistHalf = 2.55 * u;
-    const shHalf = 6.1 * u;
-    const bustHalf = 9.7 * u * (1 + 0.16 * chestDrive);
-    const bustY = shoulder.y + 9.0 * u - chestDrive * 1.5 * u;
-    const bustDrop = 6.6 * u * (1 + 0.14 * chestDrive);
+    const hipHalf = 11.1 * u * (1 + 0.06 * this.hip + twerk * 0.05);
+    const waistHalf = 2.45 * u;
+    const shHalf = 5.9 * u;
+    const bustHalf = 10.5 * u * (1 + 0.20 * chestDrive);
+    // Perky: carried high on the ribcage, and the whole shelf swings on a
+    // lag so it trails the hips instead of moving with them.
+    const bustSway = Math.sin(phase * 2 - 0.7) * 1.5 * u * wSway;
+    const bustLift = chestDrive * 1.9 * u;
+    const bustY = shoulder.y + 8.5 * u - bustLift + Math.sin(phase * 2 - 1.2) * 0.8 * u * wSway;
+    const bustDrop = 6.0 * u * (1 + 0.20 * chestDrive);
     const waist: Pt = {
       x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u + arch * 0.8 * u,
       y: (hipY + shoulder.y) * 0.5,
@@ -405,54 +409,68 @@ export class RaveDancer {
       };
 
       // Legs + feet.
-      cap(hipL, kneeL, 10.3 * u, 6.2 * u);
-      cap(kneeL, footL, 5.8 * u, 2.7 * u);
-      cap(hipR, kneeR, 10.3 * u, 6.2 * u);
-      cap(kneeR, footR, 5.8 * u, 2.7 * u);
+      cap(hipL, kneeL, 11.2 * u, 6.6 * u);
+      cap(kneeL, footL, 6.2 * u, 2.9 * u);
+      cap(hipR, kneeR, 11.2 * u, 6.6 * u);
+      cap(kneeR, footR, 6.2 * u, 2.9 * u);
       ell(footL.x, footL.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
       ell(footR.x, footR.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
 
-      // Torso: hips -> waist -> bust lobe -> underarm -> shoulder, mirrored.
+      // Torso: one continuous voluptuous contour. Every join is a bezier with
+      // matched tangents, so hips, waist and bust flow as a single line.
       shapes.push(() => {
         c.beginPath();
-        c.moveTo(hipX - hipHalf, hipY - 0.5 * u);
-        // Hip up into the waist.
+        c.moveTo(hipX, hipY + 6.6 * u);
+        // Left hip out to its widest point.
         c.bezierCurveTo(
-          hipX - hipHalf * 1.05, hipY - 4.6 * u,
-          waist.x - waistHalf * 1.62, waist.y + 3.8 * u,
-          waist.x - waistHalf * 1.12, waist.y
+          hipX - hipHalf * 0.58, hipY + 5.0 * u,
+          hipX - hipHalf * 1.04, hipY + 1.8 * u,
+          hipX - hipHalf, hipY - 0.8 * u
         );
-        // Waist out into the bust lobe.
+        // Hip in to the waist.
         c.bezierCurveTo(
-          waist.x - waistHalf * 1.05, waist.y - 4.2 * u,
-          shoulder.x - bustHalf * 0.94, bustY + bustDrop * 0.55,
-          shoulder.x - bustHalf, bustY
+          hipX - hipHalf * 0.98, hipY - 4.6 * u,
+          waist.x - waistHalf * 1.95, waist.y + 5.2 * u,
+          waist.x - waistHalf * 1.06, waist.y
         );
-        // Bust lobe up into the underarm.
+        // Waist out into the bust shelf.
         c.bezierCurveTo(
-          shoulder.x - bustHalf * 0.96, bustY - bustDrop * 0.95,
-          shoulder.x - shHalf * 1.22, shoulder.y + 3.0 * u,
-          shoulder.x - shHalf * 0.98, shoulder.y
+          waist.x - waistHalf * 1.04, waist.y - 4.2 * u,
+          shoulder.x - bustHalf * 0.90 + bustSway, bustY + bustDrop * 0.66,
+          shoulder.x - bustHalf + bustSway, bustY
+        );
+        // Bust up into the underarm.
+        c.bezierCurveTo(
+          shoulder.x - bustHalf * 0.97 + bustSway, bustY - bustDrop * 0.90,
+          shoulder.x - shHalf * 1.28, shoulder.y + 3.6 * u,
+          shoulder.x - shHalf * 0.94, shoulder.y
         );
         // Shoulder line.
-        c.quadraticCurveTo(shoulder.x, shoulder.y - 3.4 * u, shoulder.x + shHalf * 0.98, shoulder.y);
-        // Mirror: underarm -> bust -> waist -> hip.
+        c.quadraticCurveTo(
+          shoulder.x, shoulder.y - 3.4 * u,
+          shoulder.x + shHalf * 0.94, shoulder.y
+        );
+        // Mirror: underarm, bust, waist, hip.
         c.bezierCurveTo(
-          shoulder.x + shHalf * 1.22, shoulder.y + 3.0 * u,
-          shoulder.x + bustHalf * 0.96, bustY - bustDrop * 0.95,
-          shoulder.x + bustHalf, bustY
+          shoulder.x + shHalf * 1.28, shoulder.y + 3.6 * u,
+          shoulder.x + bustHalf * 0.97 + bustSway, bustY - bustDrop * 0.90,
+          shoulder.x + bustHalf + bustSway, bustY
         );
         c.bezierCurveTo(
-          shoulder.x + bustHalf * 0.94, bustY + bustDrop * 0.55,
-          waist.x + waistHalf * 1.05, waist.y - 4.2 * u,
-          waist.x + waistHalf * 1.12, waist.y
+          shoulder.x + bustHalf * 0.90 + bustSway, bustY + bustDrop * 0.66,
+          waist.x + waistHalf * 1.04, waist.y - 4.2 * u,
+          waist.x + waistHalf * 1.06, waist.y
         );
         c.bezierCurveTo(
-          waist.x + waistHalf * 1.62, waist.y + 3.8 * u,
-          hipX + hipHalf * 1.05, hipY - 4.6 * u,
-          hipX + hipHalf, hipY - 0.5 * u
+          waist.x + waistHalf * 1.95, waist.y + 5.2 * u,
+          hipX + hipHalf * 0.98, hipY - 4.6 * u,
+          hipX + hipHalf, hipY - 0.8 * u
         );
-        c.quadraticCurveTo(hipX, hipY + 6.5 * u, hipX - hipHalf, hipY - 0.5 * u);
+        c.bezierCurveTo(
+          hipX + hipHalf * 1.04, hipY + 1.8 * u,
+          hipX + hipHalf * 0.58, hipY + 5.0 * u,
+          hipX, hipY + 6.6 * u
+        );
         c.closePath();
       });
 
@@ -582,7 +600,7 @@ export class RaveDancer {
           }
         }
         const chain = this.tailChain;
-        this.tailKick *= 0.90;
+        this.tailKick *= 0.94;
         chain[0].x = rootX;
         chain[0].y = rootY;
         chain[0].px = rootX;
@@ -591,11 +609,11 @@ export class RaveDancer {
         // Verlet integration: drag, a little sag, and a steady outward drift
         // so the tail swings clear of her legs instead of hanging inside them.
         const sag = 0.30 * u;
-        const drift = 1.25 * u;
+        const drift = 1.55 * u;
         for (let i = 1; i < links; i++) {
           const node = chain[i];
-          const vx = (node.x - node.px) * 0.90;
-          const vy = (node.y - node.py) * 0.90;
+          const vx = (node.x - node.px) * 0.955;
+          const vy = (node.y - node.py) * 0.955;
           node.px = node.x;
           node.py = node.y;
           // A travelling wave down the chain: this is what makes it flop and
@@ -604,14 +622,24 @@ export class RaveDancer {
           // Two overlapping waves at different frequencies plus the beat kick
           // make the whole thing thrash instead of swinging as one piece.
           const wave =
-            Math.sin(this.time * 5.2 - i * 0.85) * 0.34 * u * (0.30 + t) +
-            Math.sin(this.time * 9.1 - i * 1.6) * 0.16 * u * t;
+            Math.sin(this.time * 5.2 - i * 0.85) * 0.52 * u * (0.30 + t) +
+            Math.sin(this.time * 9.1 - i * 1.6) * 0.22 * u * t;
           const kick = this.tailKick;
           node.x += vx + drift * (1 - 0.25 * t) + wave
             + kick * Math.sin(i * 1.7) * 1.5 * u * t;
           node.y += vy + sag * (1 + 0.55 * t)
             + kick * Math.cos(i * 1.3) * 0.7 * u * t;
         }
+        // Stiffness breathes: firm on the beat, soft between, so the chain
+        // alternates between holding a shape and pouring through it.
+        const stiff = clamp(
+          0.42 + 0.52 * this.tailKick + 0.18 * Math.sin(this.time * 0.85),
+          0.30,
+          1
+        );
+        // Girth swells with the pulse and a slow independent swell.
+        const girth = 1 + 0.20 * this.tailKick + 0.11 * Math.sin(this.time * 1.6 + 0.6);
+
         // Distance constraints, root pinned.
         for (let iter = 0; iter < 3; iter++) {
           for (let i = 1; i < links; i++) {
@@ -620,7 +648,7 @@ export class RaveDancer {
             const dx = b.x - a.x;
             const dy = b.y - a.y;
             const dist = Math.hypot(dx, dy) || 1;
-            const push = (dist - seg) / dist;
+            const push = ((dist - seg) / dist) * stiff;
             if (i === 1) {
               b.x -= dx * push;
               b.y -= dy * push;
@@ -639,7 +667,7 @@ export class RaveDancer {
           for (let i = 1; i < links; i++) {
             const t0 = (i - 1) / links;
             const t1 = i / links;
-            const w = (6.6 - 4.0 * t1) * u;
+            const w = (6.6 - 4.0 * t1) * u * girth;
             g.strokeStyle = pass === 0 ? "#ff5a24" : "rgba(255, 210, 170, 0.55)";
             g.lineWidth = pass === 0 ? w : Math.max(0.6, w * 0.32);
             g.beginPath();
@@ -669,16 +697,16 @@ export class RaveDancer {
         g.rotate(Math.atan2(tip.y - prev.y, tip.x - prev.x));
         g.beginPath();
         g.moveTo(-0.6 * u, 0);
-        g.quadraticCurveTo(-3.2 * u, -5.6 * u, 1.4 * u, -3.4 * u);
-        g.quadraticCurveTo(3.8 * u, -2.0 * u, 8.6 * u, 0);
-        g.quadraticCurveTo(3.8 * u, 2.0 * u, 1.4 * u, 3.4 * u);
-        g.quadraticCurveTo(-3.2 * u, 5.6 * u, -0.6 * u, 0);
+        g.quadraticCurveTo(-3.4 * u, -5.0 * u, 1.0 * u, -2.9 * u);
+        g.quadraticCurveTo(3.6 * u, -2.4 * u, 7.2 * u, 0);
+        g.quadraticCurveTo(3.6 * u, 2.4 * u, 1.0 * u, 2.9 * u);
+        g.quadraticCurveTo(-3.4 * u, 5.0 * u, -0.6 * u, 0);
         g.closePath();
         g.lineJoin = "round";
         g.lineCap = "round";
         g.fillStyle = "#ff2a12";
         g.strokeStyle = "#ff2a12";
-        g.lineWidth = 1.7 * u;
+        g.lineWidth = 1.4 * u;
         g.fill();
         g.stroke();
         g.restore();
@@ -805,8 +833,8 @@ export class RaveDancer {
 
     // Top: two tiny triangles, halter strings to the neck, thin under-band.
     for (const sd of [-1, 1]) {
-      const cx = shoulder.x + sd * bustHalf * 0.46;
-      const cy = bustY + bustDrop * 0.16;
+      const cx = shoulder.x + sd * bustHalf * 0.46 + bustSway;
+      const cy = bustY + bustDrop * 0.16 + sd * Math.sin(phase * 2 - 0.4) * 0.45 * u * chestDrive;
       const halfW = bustHalf * 0.21;
       ctx.beginPath();
       ctx.moveTo(cx - halfW, cy - bustDrop * 0.20);
