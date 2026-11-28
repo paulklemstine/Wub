@@ -265,6 +265,92 @@ void main() {
 }
 `;
 
+// Built-in burlesque bust: neon-sign line art that breathes with the music.
+// Abstract glowing contours (head / neck / hourglass torso / twin bust arcs),
+// never filled forms: beat pump on uKick, sway on the low spectrum bands,
+// glow on uEnergy, hue cycling on uPalette. Stays in the shader bank even if
+// the async SuperAcid JSON fails to load.
+const CLUB_VENUS_BUILTIN: LightshowPresetMeta = {
+  id: "club-venus",
+  label: "CLUB VENUS",
+  role: "bg",
+  defaults: {},
+  frag: `
+precision highp float;
+#define PI 3.14159265359
+#define TAU 6.28318530718
+varying vec2 vUv;
+uniform float uTime;
+uniform float uKick;
+uniform float uEnergy;
+uniform float uIntensity;
+uniform float uSpeed;
+uniform float uPalette;
+uniform float uSpectrum0;
+uniform float uSpectrum1;
+uniform float uSpectrum3;
+uniform float uSpectrum6;
+uniform float uMusicDensity;
+
+float hash21(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+vec3 hsv2rgb(float h, float s, float v) {
+  vec3 c = abs(fract(h + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0;
+  return v * mix(vec3(1.0), clamp(c, 0.0, 1.0), s);
+}
+void main() {
+  vec2 p = (vUv - 0.5) * 2.0;
+  p.x *= 1.77778; // 16:9 stage keeps the curves round
+  float time = uTime * uSpeed;
+  float sway = sin(time * 0.9) * (0.04 + 0.10 * uSpectrum0);
+  float sway2 = cos(time * 0.63) * (0.03 + 0.08 * uSpectrum1);
+  float pump = 1.0 + uKick * 0.10;
+  vec2 q = vec2((p.x - sway) * pump, (p.y + 0.04 + sway2 * 0.5) * pump);
+
+  // head
+  float dHead = length(q - vec2(0.0, 0.62)) - 0.185;
+  // neck
+  float dNeck = max(abs(q.x) - 0.085, abs(q.y - 0.44) - 0.10);
+  // hourglass torso half-width: bust .36 -> waist .20 -> hips .44
+  float w = mix(0.20, 0.36, smoothstep(-0.30, 0.10, q.y));
+  w = mix(0.44, w, smoothstep(-0.75, -0.35, q.y));
+  float dTorso = max(abs(q.x) - w, q.y - 0.34);
+  // twin bust arcs
+  float dBustL = length(q - vec2(-0.19, 0.02)) - 0.21;
+  float dBustR = length(q - vec2(0.19, 0.02)) - 0.21;
+  float d = min(dHead, min(dNeck, min(dTorso, min(dBustL, dBustR))));
+
+  float line = exp(-abs(d) * 42.0);
+  float halo = exp(-abs(d) * 7.0);
+  float hot = exp(-abs(d) * 95.0);
+  float hue = fract(0.93 + uPalette * 0.25 + time * 0.03);
+  vec3 neon = hsv2rgb(hue, 0.92, 1.0);
+  vec3 neon2 = hsv2rgb(fract(hue + 0.38), 0.95, 1.0);
+
+  // club backdrop: gradient + rotating rays + star dust, all beat-reactive
+  float r0 = length(p) + 0.001;
+  float ang = atan(p.y, p.x + 0.001);
+  vec3 col = mix(vec3(0.015, 0.005, 0.05), vec3(0.05, 0.01, 0.10), clamp(1.0 - r0 * 0.45, 0.0, 1.0));
+  float rays = pow(abs(sin(ang * 10.0 - time * 0.6)), 6.0) * exp(-r0 * 1.1);
+  col += neon2 * rays * (0.25 + uEnergy * 0.45 + uKick * 0.25);
+  float starCell = mod(floor(((ang + PI) / TAU) * 14.0), 14.0);
+  float star = smoothstep(0.986, 1.0, hash21(vec2(starCell, floor(r0 * 22.0 - time * 1.5)))) * (0.4 + uSpectrum6 * 1.2);
+  col += vec3(0.9, 0.95, 1.0) * star * 0.8;
+
+  // the figure: hot core + neon contour + soft halo, breathing with the music
+  float breathe = 0.75 + 0.45 * uEnergy + uKick * 0.55;
+  col += neon * line * 1.25 * breathe;
+  col += neon * halo * 0.42 * (0.7 + 0.5 * uSpectrum3);
+  col += vec3(1.0, 0.97, 1.0) * hot * 0.9;
+  col += vec3(1.0) * uKick * exp(-r0 * 2.5) * 0.30;
+
+  col *= uIntensity * (0.72 + 0.55 * uEnergy + 0.25 * uMusicDensity);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`,
+};
+
 export const LIGHTSHOW_PRESETS: readonly { id: string; label: string }[] = [
   { id: "acid-warp", label: "ACID WARP" },
   { id: "breathing-mandala", label: "DMT MANDALA" },
@@ -272,6 +358,7 @@ export const LIGHTSHOW_PRESETS: readonly { id: string; label: string }[] = [
   { id: "dmt-hyperspace", label: "DMT HYPERSPACE" },
   { id: "ego-death", label: "EGO DEATH" },
   { id: "cosmic-serpent", label: "COSMIC SERPENT" },
+  { id: "club-venus", label: "CLUB VENUS" },
   { id: "apollonian-gasket", label: "APOLLONIAN" },
   { id: "acid-smiley", label: "ACID SMILEY" },
 ];
@@ -297,7 +384,7 @@ export class RaveLightshowPanel {
   private postMat: THREE.ShaderMaterial | null = null;
   private blitMat: THREE.ShaderMaterial | null = null;
 
-  private presets: LightshowPresetMeta[] = [ACID_WARP_BUILTIN, SPACETUBES_BUILTIN];
+  private presets: LightshowPresetMeta[] = [ACID_WARP_BUILTIN, SPACETUBES_BUILTIN, CLUB_VENUS_BUILTIN];
   private presetMap = new Map<string, LightshowPresetMeta>();
   private headers: Record<string, string> = {};
   private materialCache = new Map<string, THREE.ShaderMaterial>();
@@ -489,7 +576,7 @@ export class RaveLightshowPanel {
       const json = (await res.json()) as SuperAcidBundleJson;
       if (!json || !Array.isArray(json.presets)) return;
       this.headers = json.headers ?? {};
-      const merged: LightshowPresetMeta[] = [...json.presets, SPACETUBES_BUILTIN];
+      const merged: LightshowPresetMeta[] = [...json.presets, SPACETUBES_BUILTIN, CLUB_VENUS_BUILTIN];
       this.presets = merged;
       this.presetMap.clear();
       for (const p of merged) this.presetMap.set(p.id, p);
@@ -497,7 +584,7 @@ export class RaveLightshowPanel {
       this.materialCache.forEach((m) => m.dispose());
       this.materialCache.clear();
       this.onStateSync?.(this.presets, this.state.preset, this.state.fgPreset);
-      console.info(`[Lightshow] Loaded ${merged.length} SuperAcid + SpaceTubes visual scenes.`);
+      console.info(`[Lightshow] Loaded ${merged.length} SuperAcid + SpaceTubes + Club Venus visual scenes.`);
     } catch (err) {
       console.warn("[Lightshow] Could not load superacid_presets.json; using builtin shaders:", err);
     }
