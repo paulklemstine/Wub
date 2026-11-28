@@ -150,7 +150,11 @@ export class RaveDancer {
 
   private glow = 0;
   private lastKick = 0;
+  private lastDt = 1 / 60;
   private visible = true;
+
+  // Weighted tail: verlet chain that drags behind her hips.
+  private tailChain: Array<{ x: number; y: number; px: number; py: number }> = [];
 
   /** "devil" gets horns and a spade tail; "angel" gets wings and a halo. */
   public variant: "devil" | "angel" = "devil";
@@ -183,6 +187,7 @@ export class RaveDancer {
 
   public update(env: RaveDancerEnv, dt: number): void {
     const step = clamp(dt, 0.001, 0.08);
+    this.lastDt = step;
     this.time += step;
     const bpm = clamp(env.bpm || 126, 60, 200);
     this.phase += step * (bpm / 60) * TAU;
@@ -524,38 +529,109 @@ export class RaveDancer {
         }
       }
 
-      // 1b. TAIL (devil only), drawn first so the punch-out below erases
-      //     everything of it that lies inside her silhouette.
-      const tailWhip = this.hair;
-      const tailBase: Pt = { x: hipX + 2.5 * u, y: hipY - 4 * u };
+      // 1b. TAIL (devil only): a weighted chain with real follow-through. It
+      //     is drawn before the punch so no part of it can show inside her.
       if (!isAngel) {
-      const t1: Pt = {
-        x: hipX + (17 + 5 * tailWhip) * u + sway * 1.5 * u,
-        y: hipY + (2 - 5 * tailWhip) * u,
-      };
-      const t2: Pt = {
-        x: hipX + (15 - 5 * tailWhip) * u + sway * 2 * u,
-        y: hipY + (16 + 4 * tailWhip) * u,
-      };
-      g.save();
-      g.strokeStyle = "#ff5a24";
-      g.lineCap = "round";
-      g.lineWidth = 1.75 * u;
-      g.beginPath();
-      g.moveTo(tailBase.x, tailBase.y);
-      g.quadraticCurveTo(t1.x, t1.y, t2.x, t2.y);
-      g.stroke();
-      // Spade tip, pointing away from her body.
-      g.translate(t2.x, t2.y);
-      g.rotate(Math.atan2(t2.y - t1.y, t2.x - t1.x));
-      g.beginPath();
-      g.moveTo(-1.0 * u, 0);
-      g.quadraticCurveTo(-2.8 * u, -3.8 * u, 5.6 * u, 0);
-      g.quadraticCurveTo(-2.8 * u, 3.8 * u, -1.0 * u, 0);
-      g.closePath();
-      g.fillStyle = "#ff2a12";
-      g.fill();
-      g.restore();
+        const rootX = hipX + 5.4 * u;
+        const rootY = hipY - 1.8 * u;
+        const links = 9;
+        const seg = 2.55 * u;
+        if (this.tailChain.length !== links) {
+          this.tailChain = [];
+          for (let i = 0; i < links; i++) {
+            const x = rootX + i * seg * 0.8;
+            const y = rootY + i * seg * 0.6;
+            this.tailChain.push({ x, y, px: x, py: y });
+          }
+        }
+        const chain = this.tailChain;
+        chain[0].x = rootX;
+        chain[0].y = rootY;
+        chain[0].px = rootX;
+        chain[0].py = rootY;
+
+        // Verlet integration: drag, a little sag, and a steady outward drift
+        // so the tail swings clear of her legs instead of hanging inside them.
+        const sag = 0.30 * u;
+        const drift = 1.05 * u;
+        for (let i = 1; i < links; i++) {
+          const node = chain[i];
+          const vx = (node.x - node.px) * 0.90;
+          const vy = (node.y - node.py) * 0.90;
+          node.px = node.x;
+          node.py = node.y;
+          // A travelling wave down the chain: this is what makes it flop and
+          // curl instead of sticking out like a rod.
+          const t = i / links;
+          const wave = Math.sin(this.time * 5.2 - i * 0.85) * 0.30 * u * (0.35 + t);
+          node.x += vx + drift * (1 - 0.25 * t) + wave;
+          node.y += vy + sag * (1 + 0.55 * t);
+        }
+        // Distance constraints, root pinned.
+        for (let iter = 0; iter < 3; iter++) {
+          for (let i = 1; i < links; i++) {
+            const a = chain[i - 1];
+            const b = chain[i];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            const push = (dist - seg) / dist;
+            if (i === 1) {
+              b.x -= dx * push;
+              b.y -= dy * push;
+            } else {
+              a.x += dx * push * 0.5;
+              a.y += dy * push * 0.5;
+              b.x -= dx * push * 0.5;
+              b.y -= dy * push * 0.5;
+            }
+          }
+        }
+
+        // Heavy tapering body with a wet highlight down the middle.
+        g.lineCap = "round";
+        for (let pass = 0; pass < 2; pass++) {
+          for (let i = 1; i < links; i++) {
+            const t0 = (i - 1) / links;
+            const t1 = i / links;
+            const w = (2.9 - 2.0 * t1) * u;
+            g.strokeStyle = pass === 0 ? "#ff5a24" : "rgba(255, 210, 170, 0.55)";
+            g.lineWidth = pass === 0 ? w : Math.max(0.6, w * 0.32);
+            g.beginPath();
+            g.moveTo(chain[i - 1].x, chain[i - 1].y);
+            g.lineTo(chain[i].x, chain[i].y);
+            g.stroke();
+            void t0;
+          }
+          if (pass === 0) {
+            // Offset the highlight slightly so it reads as a slick surface.
+            for (let i = 1; i < links; i++) {
+              chain[i].y -= 0.35 * u;
+            }
+          } else {
+            for (let i = 1; i < links; i++) {
+              chain[i].y += 0.35 * u;
+            }
+          }
+        }
+
+        // Spade tip, oriented along the last link.
+        const tip = chain[links - 1];
+        const prev = chain[links - 2];
+        g.save();
+        g.translate(tip.x, tip.y);
+        g.rotate(Math.atan2(tip.y - prev.y, tip.x - prev.x));
+        g.beginPath();
+        g.moveTo(-1.0 * u, 0);
+        g.quadraticCurveTo(-3.0 * u, -4.2 * u, 6.0 * u, 0);
+        g.quadraticCurveTo(-3.0 * u, 4.2 * u, -1.0 * u, 0);
+        g.closePath();
+        g.fillStyle = "#ff2a12";
+        g.fill();
+        g.strokeStyle = "rgba(255, 220, 180, 0.7)";
+        g.lineWidth = 0.4 * u;
+        g.stroke();
+        g.restore();
       }
 
       // 2. Body union, dilated by stroking every shape.
