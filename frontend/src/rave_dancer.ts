@@ -1,18 +1,22 @@
 // -----------------------------------------------------------------------------
 // Rave Dancer: a neon line-art devil woman dancing dead-centre of the lightshow.
 //
-// Only her CONTOUR is drawn. The body is a single union silhouette punched
-// hollow with a destination-out pass, so no fill, no bikini, no interior seams:
-// just a burning outline around a nude figure. An oversized head carries the Wub
-// creature's own animated eyes and mouth, composited from its live face buffer
-// and aligned on the anchor the avatar reports. Nothing in tamagotchi.ts is
-// redrawn or forked.
+// Only her CONTOUR is drawn. The body is one union silhouette punched hollow
+// with a destination-out pass, so there is no fill, no bikini and no interior
+// seams: just a burning outline around a nude figure. An oversized head carries
+// the Wub creature's own animated eyes and mouth, composited from its live face
+// buffer and aligned on the anchor the avatar reports.
 //
-// Pose and jiggle are beat-locked to the transport and driven by the stems:
-//   drums -> hip pops, knee lift, chest bounce, tail crack
-//   bass  -> slow body roll, hair whip, thigh sway
-//   vocals-> arm pump height, shoulder shimmy
-//   mix   -> rim-light and backlight intensity
+// The tail is drawn BEHIND the body in the same pass, so the same punch-out
+// erases any part of it that falls inside her silhouette: it can only ever be
+// seen emerging from behind her.
+//
+// Pose and jiggle are beat-locked to the transport:
+//   transport -> a sharp accent on every beat (step, hip snap, head bob)
+//   drums     -> knee lift, chest bounce, hip pop
+//   bass      -> slow body roll, hair whip, thigh sway
+//   vocals    -> arm swing height, shoulder shimmy
+//   mix       -> rim-light and backlight intensity
 // -----------------------------------------------------------------------------
 
 export interface RaveDancerEnv {
@@ -115,6 +119,11 @@ export class RaveDancer {
   private hair = 0;
   private hairVel = 0;
 
+  // Beat clock: one sharp accent per beat, alternating step side.
+  private lastBeat = -1;
+  private stepSide = 1;
+  private beatPulse = 0;
+
   private glow = 0;
   private lastKick = 0;
   private visible = true;
@@ -145,15 +154,29 @@ export class RaveDancer {
     const bpm = clamp(env.bpm || 126, 60, 200);
     this.phase += step * (bpm / 60) * TAU;
 
+    // Hard beat accent: every beat the pose snaps to the other side and the
+    // springs take a hit, so the dancing reads on the beat and not just near it.
+    const beat = Math.floor(this.phase / TAU);
+    if (beat !== this.lastBeat) {
+      this.lastBeat = beat;
+      this.stepSide = -this.stepSide;
+      this.beatPulse = 1;
+      this.hipVel += 4.2 * this.stepSide;
+      this.chestVel += 2.6;
+      this.hairVel += 1.4;
+    }
+    this.beatPulse = Math.max(0, this.beatPulse - step * 4.2);
+
     const kick = env.drums;
     const rising = kick > 0.28 && kick > this.lastKick + 0.05;
     this.lastKick = this.lastKick * 0.82 + kick * 0.18;
     const punch = rising ? Math.min(1, kick * 1.35) : 0;
 
-    const chestTarget = 0.18 * env.bass + 0.55 * punch;
-    [this.chest, this.chestVel] = spring(this.chest, this.chestVel, chestTarget, 210, 13, step);
-    const hipTarget = 0.22 * env.drums + 0.5 * punch;
-    [this.hip, this.hipVel] = spring(this.hip, this.hipVel, hipTarget, 170, 11, step);
+    // Softer springs + bigger drive = perkier, bouncier breasts.
+    const chestTarget = 0.20 * env.bass + 0.80 * punch;
+    [this.chest, this.chestVel] = spring(this.chest, this.chestVel, chestTarget, 150, 8.5, step);
+    const hipTarget = 0.22 * env.drums + 0.55 * punch;
+    [this.hip, this.hipVel] = spring(this.hip, this.hipVel, hipTarget, 190, 10, step);
     const hairTarget = 0.5 * env.bass + 0.25 * env.mix;
     [this.hair, this.hairVel] = spring(this.hair, this.hairVel, hairTarget, 90, 9, step);
 
@@ -183,18 +206,19 @@ export class RaveDancer {
     const hipLineY = h * 0.615;
     const phase = this.phase;
     const glow = this.glow;
-
+    const accent = this.beatPulse;
+    const side = this.stepSide;
     const rimColor = "#ff3410";
 
     // -- pose ----------------------------------------------------------------
     const sway = Math.sin(phase);
     const double = Math.sin(phase * 2);
     const bounce = double * 2.0 * (0.35 + 0.65 * this.hip);
-    const lean = 0.115 * sway + 0.07 * this.hip;
-    const bodyRoll = 0.115 * Math.sin(phase * 0.5) + 0.05 * this.hip;
+    const lean = 0.115 * sway + 0.07 * this.hip + 0.07 * accent * side;
+    const bodyRoll = 0.115 * Math.sin(phase * 0.5) + 0.05 * this.hip + 0.035 * accent * side;
 
-    const hipX = originX + sway * 6.5 * u;
-    const hipY = hipLineY + bounce * u;
+    const hipX = originX + sway * 6.5 * u + accent * 2.6 * u * side;
+    const hipY = hipLineY + bounce * u + accent * 1.0 * u;
 
     const thigh = 19 * u;
     const shin = 19 * u;
@@ -204,8 +228,9 @@ export class RaveDancer {
     const hipL: Pt = { x: hipX - 4.8 * u, y: hipY - 1 * u };
     const hipR: Pt = { x: hipX + 4.8 * u, y: hipY - 1 * u };
 
-    const liftL = Math.max(0, Math.sin(phase)) * 7.5 * u * (0.4 + 0.6 * this.hip);
-    const liftR = Math.max(0, Math.sin(phase + Math.PI)) * 7.5 * u * (0.4 + 0.6 * this.hip);
+    // The beat picks which foot pops; the other stays planted.
+    const liftL = (Math.max(0, Math.sin(phase)) * 5.5 + (side > 0 ? accent * 7 : 0)) * u * (0.4 + 0.6 * this.hip);
+    const liftR = (Math.max(0, Math.sin(phase + Math.PI)) * 5.5 + (side < 0 ? accent * 7 : 0)) * u * (0.4 + 0.6 * this.hip);
     const footL: Pt = { x: hipX - 11 * u + sway * 2.0 * u, y: hipLineY + 38 * u - liftL };
     const footR: Pt = { x: hipX + 11 * u + sway * 2.0 * u, y: hipLineY + 38 * u - liftR };
     const kneeL = ik2(hipL.x, hipL.y, footL.x, footL.y, thigh, shin, -1);
@@ -220,35 +245,35 @@ export class RaveDancer {
       y: shoulder.y - Math.cos(lean) * 4.6 * u,
     };
     const headTilt = lean * 1.6 + double * 0.06;
-    // Oversized doll head: deliberately out of proportion with the body.
+    // Oversized doll head, deliberately out of proportion with the body.
     const headR = 11.5 * u;
     const head: Pt = {
       x: neckBase.x + Math.sin(headTilt) * (headR + 2.4 * u),
-      y: neckBase.y - Math.cos(headTilt) * (headR + 2.4 * u) + Math.sin(phase * 2 + 0.8) * 1.1 * u,
+      y: neckBase.y - Math.cos(headTilt) * (headR + 2.4 * u) + Math.sin(phase * 2 + 0.8) * 1.1 * u
+        + accent * 0.9 * u,
     };
 
     const pump = 0.5 + 0.5 * Math.sin(phase * 2);
     const armLift = 3.5 * u * (0.3 + 0.7 * clamp(glow, 0, 1));
-    // Kept wide of the oversized head so the arms stay separate contours and
-    // pump alternately instead of fusing with the hair.
     const handL: Pt = {
       x: shoulder.x - 21.5 * u,
-      y: shoulder.y + (2 + 6 * pump) * u - armLift * 0.4,
+      y: shoulder.y + (2 + 6 * pump) * u - armLift * 0.4 - accent * 3.5 * u,
     };
     const handR: Pt = {
       x: shoulder.x + 21.5 * u,
-      y: shoulder.y + (2 + 6 * (1 - pump)) * u - armLift * 0.4,
+      y: shoulder.y + (2 + 6 * (1 - pump)) * u - armLift * 0.4 - accent * 3.5 * u,
     };
     const shL: Pt = { x: shoulder.x - 7.4 * u, y: shoulder.y + 1.4 * u };
     const shR: Pt = { x: shoulder.x + 7.4 * u, y: shoulder.y + 1.4 * u };
     const elbowL = ik2(shL.x, shL.y, handL.x, handL.y, upperArm, foreArm, -1);
     const elbowR = ik2(shR.x, shR.y, handR.x, handR.y, upperArm, foreArm, 1);
 
-    const chestDrive = clamp(this.chest, 0, 1.5);
-    const chestW = 6.0 * u * (1 + 0.10 * chestDrive);
-    const chestH = 5.5 * u * (1 + 0.16 * chestDrive);
-    const chestY = shoulder.y + 9.0 * u - chestDrive * 0.7 * u;
-    const chestSpread = 5.4 * u;
+    // Small, high, perky breasts: less mass, more lift and more overshoot.
+    const chestDrive = clamp(this.chest, 0, 1.6);
+    const chestW = 4.7 * u * (1 + 0.13 * chestDrive);
+    const chestH = 4.4 * u * (1 + 0.20 * chestDrive);
+    const chestY = shoulder.y + 8.2 * u - chestDrive * 1.2 * u;
+    const chestSpread = 4.6 * u;
     const chestTilt = lean * 0.8;
 
     const hipHalf = 10.4 * u * (1 + 0.07 * this.hip);
@@ -312,14 +337,14 @@ export class RaveDancer {
         c.closePath();
       });
 
-      // Bust.
-      for (const side of [-1, 1]) {
+      // Perky bust: tilted up and out, lifted off the ribcage.
+      for (const s of [-1, 1]) {
         ell(
-          shoulder.x + side * chestSpread,
-          chestY + side * chestTilt * u,
+          shoulder.x + s * chestSpread,
+          chestY + s * chestTilt * u,
           chestW,
           chestH,
-          side * -0.20
+          s * -0.34
         );
       }
 
@@ -364,17 +389,17 @@ export class RaveDancer {
       });
 
       // Horns.
-      for (const side of [-1, 1]) {
+      for (const s of [-1, 1]) {
         shapes.push(() => {
           c.beginPath();
-          c.moveTo(head.x + side * headR * 0.46, head.y - headR * 0.82);
+          c.moveTo(head.x + s * headR * 0.46, head.y - headR * 0.82);
           c.quadraticCurveTo(
-            head.x + side * headR * 0.90, head.y - headR * 1.10,
-            head.x + side * headR * 0.80, head.y - headR * 1.78
+            head.x + s * headR * 0.90, head.y - headR * 1.10,
+            head.x + s * headR * 0.80, head.y - headR * 1.78
           );
           c.quadraticCurveTo(
-            head.x + side * headR * 0.56, head.y - headR * 1.14,
-            head.x + side * headR * 0.18, head.y - headR * 1.06
+            head.x + s * headR * 0.56, head.y - headR * 1.14,
+            head.x + s * headR * 0.18, head.y - headR * 1.06
           );
           c.closePath();
         });
@@ -382,7 +407,7 @@ export class RaveDancer {
       return shapes;
     };
 
-    // -- hollow outline: dilate the union, then punch the interior out --------
+    // -- hollow outline: tail behind, then dilate the union, punch it out -----
     if (!this.off) {
       this.off = document.createElement("canvas");
       this.offCtx = this.off.getContext("2d");
@@ -401,6 +426,39 @@ export class RaveDancer {
       g.rotate(bodyRoll);
       g.translate(-hipX, -hipY);
 
+      // 1. TAIL, drawn first so the punch-out below erases everything of it
+      //    that lies inside her silhouette. It can only be seen behind her.
+      const tailWhip = this.hair;
+      const tailBase: Pt = { x: hipX + 2.5 * u, y: hipY - 4 * u };
+      const t1: Pt = {
+        x: hipX + (17 + 5 * tailWhip) * u + sway * 1.5 * u,
+        y: hipY + (2 - 5 * tailWhip) * u,
+      };
+      const t2: Pt = {
+        x: hipX + (15 - 5 * tailWhip) * u + sway * 2 * u,
+        y: hipY + (19 + 5 * tailWhip) * u,
+      };
+      g.save();
+      g.strokeStyle = "#ff5a24";
+      g.lineCap = "round";
+      g.lineWidth = 1.75 * u;
+      g.beginPath();
+      g.moveTo(tailBase.x, tailBase.y);
+      g.quadraticCurveTo(t1.x, t1.y, t2.x, t2.y);
+      g.stroke();
+      // Spade tip, pointing away from her body.
+      g.translate(t2.x, t2.y);
+      g.rotate(Math.atan2(t2.y - t1.y, t2.x - t1.x));
+      g.beginPath();
+      g.moveTo(-1.0 * u, 0);
+      g.quadraticCurveTo(-2.8 * u, -3.8 * u, 5.6 * u, 0);
+      g.quadraticCurveTo(-2.8 * u, 3.8 * u, -1.0 * u, 0);
+      g.closePath();
+      g.fillStyle = "#ff2a12";
+      g.fill();
+      g.restore();
+
+      // 2. Body union, dilated by stroking every shape.
       const ring = Math.max(1.1, 0.85 * u);
       g.fillStyle = rimColor;
       g.strokeStyle = rimColor;
@@ -413,6 +471,8 @@ export class RaveDancer {
         g.fill();
         g.stroke();
       }
+
+      // 3. Punch the interior out, together with any tail inside her.
       g.globalCompositeOperation = "destination-out";
       for (const shape of shapes) {
         shape();
@@ -423,7 +483,6 @@ export class RaveDancer {
 
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      // Soft neon bleed first, crisp line on top.
       ctx.filter = `blur(${Math.max(2, 3 * dpr)}px)`;
       ctx.globalAlpha = 0.85;
       ctx.drawImage(off, 0, 0);
@@ -448,57 +507,57 @@ export class RaveDancer {
     ctx.arc(hipX, hipY - 6 * u, 46 * u, 0, TAU);
     ctx.fill();
 
-    // Interior detail lines: underbust, navel, hip crease, knees.
-    ctx.strokeStyle = `rgba(255, 120, 70, ${0.30 + 0.35 * glow})`;
-    ctx.lineWidth = 0.45 * u;
+    // -- hints of curves and creases (all inside the silhouette) -------------
+    const crease = `rgba(255, 120, 70, ${0.26 + 0.34 * glow})`;
+    ctx.strokeStyle = crease;
+    ctx.lineWidth = 0.42 * u;
     ctx.lineCap = "round";
-    for (const side of [-1, 1]) {
-      const cxp = shoulder.x + side * chestSpread;
-      const cyp = chestY + side * chestTilt * u;
-      ctx.beginPath();
-      ctx.arc(cxp, cyp + chestH * 0.15, chestW * 0.82, Math.PI * 0.16, Math.PI * 0.84);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.arc(hipX, waist.y + 6.2 * u, 0.9 * u, 0, TAU);
-    ctx.stroke();
-    for (const k of [kneeL, kneeR]) {
-      ctx.beginPath();
-      ctx.arc(k.x, k.y, 2.2 * u, Math.PI * 0.15, Math.PI * 0.85);
-      ctx.stroke();
-    }
 
-    // -- devil tail (a line, so it is contour by nature) ----------------------
-    const tailWhip = this.hair;
-    const tailBase: Pt = { x: hipX + 3 * u, y: hipY + 1.5 * u };
-    const t1: Pt = {
-      x: hipX + (15 + 7 * tailWhip) * u + sway * 2 * u,
-      y: hipY + (12 - 4 * tailWhip) * u,
-    };
-    const t2: Pt = {
-      x: hipX + (5 - 12 * tailWhip) * u + sway * 3 * u,
-      y: hipY + (27 + 5 * tailWhip) * u,
-    };
-    ctx.save();
-    ctx.shadowBlur = 16 * u * (0.4 + 0.6 * glow);
-    ctx.shadowColor = "#ff2a10";
-    ctx.strokeStyle = "#ff5a24";
-    ctx.lineCap = "round";
-    ctx.lineWidth = 2.2 * u;
+    // Collarbones.
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(shoulder.x + s * 5.2 * u, shoulder.y + 2.2 * u, 4.2 * u, Math.PI * 1.12, Math.PI * 1.62);
+      ctx.stroke();
+    }
+    // Under-bust creases (they ride the spring, so the crease bounces too).
+    for (const s of [-1, 1]) {
+      const cxp = shoulder.x + s * chestSpread;
+      const cyp = chestY + s * chestTilt * u;
+      ctx.beginPath();
+      ctx.arc(cxp, cyp + chestH * 0.08, chestW * 0.92, Math.PI * 0.18, Math.PI * 0.86);
+      ctx.stroke();
+    }
+    // Cleavage hint.
     ctx.beginPath();
-    ctx.moveTo(tailBase.x, tailBase.y);
-    ctx.quadraticCurveTo(t1.x, t1.y, t2.x, t2.y);
+    ctx.moveTo(shoulder.x, chestY - chestH * 0.85);
+    ctx.quadraticCurveTo(shoulder.x + Math.sin(phase) * 0.6 * u, chestY, shoulder.x, chestY + chestH * 0.75);
     ctx.stroke();
-    ctx.translate(t2.x, t2.y);
-    ctx.rotate(Math.atan2(t2.y - t1.y, t2.x - t1.x));
+
+    // Waist taper hints.
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(waist.x + s * (waistHalf + 0.9 * u), waist.y - 6 * u);
+      ctx.quadraticCurveTo(waist.x + s * (waistHalf - 0.4 * u), waist.y, waist.x + s * (waistHalf + 1.1 * u), waist.y + 5 * u);
+      ctx.stroke();
+    }
+    // Navel.
     ctx.beginPath();
-    ctx.moveTo(-1.2 * u, 0);
-    ctx.quadraticCurveTo(-2.6 * u, -3.6 * u, 5.0 * u, 0);
-    ctx.quadraticCurveTo(-2.6 * u, 3.6 * u, -1.2 * u, 0);
-    ctx.closePath();
-    ctx.fillStyle = "#ff1a10";
-    ctx.fill();
-    ctx.restore();
+    ctx.arc(hipX, waist.y + 6.0 * u, 0.85 * u, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 120, 70, ${0.16 + 0.22 * glow})`;
+    // Hip creases.
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(hipX + s * hipHalf * 0.78, hipY - 3.2 * u);
+      ctx.quadraticCurveTo(hipX + s * hipHalf * 0.30, hipY + 1.2 * u, hipX + s * 1.4 * u, hipY + 8.2 * u);
+      ctx.stroke();
+    }
+    // Knee creases only: no seams running up the thighs.
+    for (const knee of [kneeL, kneeR]) {
+      ctx.beginPath();
+      ctx.arc(knee.x, knee.y, 2.1 * u, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+    }
 
     // -- her face: the creature's own eyes and mouth, blown up ---------------
     if (this.faceCanvas) {
