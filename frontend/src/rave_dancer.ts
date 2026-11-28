@@ -587,10 +587,10 @@ export class RaveDancer {
       // 1b. TAIL (devil only): a weighted chain with real follow-through. It
       //     is drawn before the punch so no part of it can show inside her.
       if (!isAngel) {
-        const rootX = hipX + 5.4 * u;
-        const rootY = hipY - 1.8 * u;
-        const links = 9;
-        const seg = 1.75 * u;
+        const rootX = hipX + 5.0 * u;
+        const rootY = hipY - 4.0 * u;
+        const links = 8;
+        const seg = 1.7 * u;
         if (this.tailChain.length !== links) {
           this.tailChain = [];
           for (let i = 0; i < links; i++) {
@@ -630,6 +630,20 @@ export class RaveDancer {
           node.y += vy + sag * (1 + 0.55 * t)
             + kick * Math.cos(i * 1.3) * 0.7 * u * t;
         }
+        // Reach clamp: the chain can bend and pile up, but never extend past
+        // its nominal length, so it stays short and stumpy.
+        const maxReach = links * seg * 0.92;
+        for (let i = 1; i < links; i++) {
+          const dx = chain[i].x - chain[0].x;
+          const dy = chain[i].y - chain[0].y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxReach) {
+            const k = maxReach / dist;
+            chain[i].x = chain[0].x + dx * k;
+            chain[i].y = chain[0].y + dy * k;
+          }
+        }
+
         // Stiffness breathes: firm on the beat, soft between, so the chain
         // alternates between holding a shape and pouring through it.
         const stiff = clamp(
@@ -667,7 +681,7 @@ export class RaveDancer {
           for (let i = 1; i < links; i++) {
             const t0 = (i - 1) / links;
             const t1 = i / links;
-            const w = (6.6 - 4.0 * t1) * u * girth;
+            const w = (7.2 - 3.4 * t1) * u * girth;
             g.strokeStyle = pass === 0 ? "#ff5a24" : "rgba(255, 210, 170, 0.55)";
             g.lineWidth = pass === 0 ? w : Math.max(0.6, w * 0.32);
             g.beginPath();
@@ -698,7 +712,7 @@ export class RaveDancer {
         g.beginPath();
         g.moveTo(-0.6 * u, 0);
         g.quadraticCurveTo(-3.4 * u, -5.0 * u, 1.0 * u, -2.9 * u);
-        g.quadraticCurveTo(3.6 * u, -2.4 * u, 7.2 * u, 0);
+        g.quadraticCurveTo(3.2 * u, -2.2 * u, 6.4 * u, 0);
         g.quadraticCurveTo(3.6 * u, 2.4 * u, 1.0 * u, 2.9 * u);
         g.quadraticCurveTo(-3.4 * u, 5.0 * u, -0.6 * u, 0);
         g.closePath();
