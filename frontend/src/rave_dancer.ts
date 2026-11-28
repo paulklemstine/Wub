@@ -44,16 +44,23 @@ interface DanceMove {
   roll: number;
   arm: number;
   arch: number;
+  /** High leg raise / kick, 0..1 */
+  leg: number;
+  /** Wide straddle, 0..1 */
+  split: number;
 }
 
 const MOVES: DanceMove[] = [
-  { sway: 1.00, twerk: 0.15, roll: 0.60, arm: 1.00, arch: 0.30 }, // step-touch
-  { sway: 0.22, twerk: 1.00, roll: 0.25, arm: 0.50, arch: 0.80 }, // twerk
-  { sway: 0.50, twerk: 0.10, roll: 1.00, arm: 1.20, arch: 0.60 }, // body roll
-  { sway: 0.90, twerk: 0.35, roll: 0.50, arm: 0.70, arch: 0.40 }, // hip circle
-  { sway: 0.45, twerk: 0.60, roll: 0.80, arm: 1.40, arch: 0.90 }, // hair flip
-  { sway: 0.70, twerk: 0.45, roll: 0.90, arm: 0.60, arch: 1.10 }, // slow grind
-  { sway: 0.35, twerk: 0.85, roll: 0.40, arm: 0.90, arch: 0.20 }, // deep drop
+  { sway: 1.00, twerk: 0.15, roll: 0.60, arm: 1.00, arch: 0.30, leg: 0.00, split: 0.00 }, // step-touch
+  { sway: 0.22, twerk: 1.00, roll: 0.25, arm: 0.50, arch: 0.80, leg: 0.10, split: 0.00 }, // twerk
+  { sway: 0.50, twerk: 0.10, roll: 1.00, arm: 1.20, arch: 0.60, leg: 0.15, split: 0.00 }, // body roll
+  { sway: 0.90, twerk: 0.35, roll: 0.50, arm: 0.70, arch: 0.40, leg: 0.20, split: 0.10 }, // hip circle
+  { sway: 0.45, twerk: 0.60, roll: 0.80, arm: 1.40, arch: 0.90, leg: 0.40, split: 0.00 }, // hair flip
+  { sway: 0.70, twerk: 0.45, roll: 0.90, arm: 0.60, arch: 1.10, leg: 0.30, split: 0.00 }, // slow grind
+  { sway: 0.35, twerk: 0.85, roll: 0.40, arm: 0.90, arch: 0.20, leg: 0.10, split: 0.20 }, // deep drop
+  { sway: 0.18, twerk: 0.05, roll: 0.35, arm: 1.35, arch: 0.50, leg: 1.00, split: 0.00 }, // high kick
+  { sway: 0.20, twerk: 0.05, roll: 0.30, arm: 0.95, arch: 0.30, leg: 0.05, split: 1.00 }, // straddle stretch
+  { sway: 0.26, twerk: 0.10, roll: 0.70, arm: 1.15, arch: 0.95, leg: 0.75, split: 0.15 }, // arabesque
 ];
 
 const clamp = (v: number, lo: number, hi: number): number =>
@@ -261,6 +268,8 @@ export class RaveDancer {
     let wRoll = 0;
     let wArm = 0;
     let wArch = 0;
+    let wLeg = 0;
+    let wSplit = 0;
     for (let i = 0; i < MOVES.length; i++) {
       const m = MOVES[i];
       const w = mv[i];
@@ -269,6 +278,8 @@ export class RaveDancer {
       wRoll += w * m.roll;
       wArm += w * m.arm;
       wArch += w * m.arch;
+      wLeg += w * m.leg;
+      wSplit += w * m.split;
     }
     // Twerk: fast 16th-note hip bounce that drives the glute pop.
     const twerk = Math.max(0, Math.sin(phase * 4)) * wTwerk;
@@ -299,8 +310,24 @@ export class RaveDancer {
     // The beat picks which foot pops; the other stays planted.
     const liftL = (Math.max(0, Math.sin(phase)) * 5.5 + (side > 0 ? accent * 7 : 0)) * u * (0.4 + 0.6 * this.hip);
     const liftR = (Math.max(0, Math.sin(phase + Math.PI)) * 5.5 + (side < 0 ? accent * 7 : 0)) * u * (0.4 + 0.6 * this.hip);
-    const footL: Pt = { x: hipX - 11 * u + sway * 2.0 * u, y: hipLineY + 38 * u - liftL };
-    const footR: Pt = { x: hipX + 11 * u + sway * 2.0 * u, y: hipLineY + 38 * u - liftR };
+
+    // Gymnastic extensions: one leg sweeps up on the kick/arabesque moves and
+    // both legs open wide on the straddle.
+    const raiseKick = Math.max(0, wLeg);
+    const raiseL = side > 0 ? raiseKick : 0;
+    const raiseR = side < 0 ? raiseKick : 0;
+    const stance = 11 + 10 * wSplit;
+    const splitLift = wSplit * 7 * u;
+    const kickLiftL = raiseL * 26 * u * (0.85 + 0.15 * Math.sin(phase * 2));
+    const kickLiftR = raiseR * 26 * u * (0.85 + 0.15 * Math.sin(phase * 2 + 1));
+    const footL: Pt = {
+      x: hipX - (stance + raiseL * 15) * u + sway * 2.0 * u,
+      y: hipLineY + 38 * u - liftL - kickLiftL - splitLift,
+    };
+    const footR: Pt = {
+      x: hipX + (stance + raiseR * 15) * u + sway * 2.0 * u,
+      y: hipLineY + 38 * u - liftR - kickLiftR - splitLift,
+    };
     const kneeL = ik2(hipL.x, hipL.y, footL.x, footL.y, thigh, shin, -1);
     const kneeR = ik2(hipR.x, hipR.y, footR.x, footR.y, thigh, shin, 1);
 
@@ -342,12 +369,12 @@ export class RaveDancer {
 
     // Full frontal: one continuous hourglass, bust carved into the same edge so
     // there are no glued-on lumps. Exaggerated on purpose.
-    const hipHalf = 10.6 * u * (1 + 0.06 * this.hip + twerk * 0.05);
-    const waistHalf = 2.9 * u;
-    const shHalf = 6.2 * u;
-    const bustHalf = 9.9 * u * (1 + 0.16 * chestDrive);
-    const bustY = shoulder.y + 9.4 * u - chestDrive * 1.5 * u;
-    const bustDrop = 6.2 * u * (1 + 0.14 * chestDrive);
+    const hipHalf = 11.3 * u * (1 + 0.06 * this.hip + twerk * 0.05);
+    const waistHalf = 2.6 * u;
+    const shHalf = 5.9 * u;
+    const bustHalf = 10.4 * u * (1 + 0.16 * chestDrive);
+    const bustY = shoulder.y + 9.0 * u - chestDrive * 1.5 * u;
+    const bustDrop = 6.6 * u * (1 + 0.14 * chestDrive);
     const waist: Pt = {
       x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u + arch * 0.8 * u,
       y: (hipY + shoulder.y) * 0.5,
@@ -368,10 +395,10 @@ export class RaveDancer {
       };
 
       // Legs + feet.
-      cap(hipL, kneeL, 10.6 * u, 6.8 * u);
-      cap(kneeL, footL, 6.4 * u, 3.6 * u);
-      cap(hipR, kneeR, 10.6 * u, 6.8 * u);
-      cap(kneeR, footR, 6.4 * u, 3.6 * u);
+      cap(hipL, kneeL, 11.4 * u, 6.6 * u);
+      cap(kneeL, footL, 6.1 * u, 3.1 * u);
+      cap(hipR, kneeR, 11.4 * u, 6.6 * u);
+      cap(kneeR, footR, 6.1 * u, 3.1 * u);
       ell(footL.x, footL.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
       ell(footR.x, footR.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
 
@@ -381,8 +408,8 @@ export class RaveDancer {
         c.moveTo(hipX - hipHalf, hipY - 0.5 * u);
         // Hip up into the waist.
         c.bezierCurveTo(
-          hipX - hipHalf * 1.02, hipY - 5.0 * u,
-          waist.x - waistHalf * 1.5, waist.y + 3.4 * u,
+          hipX - hipHalf * 1.05, hipY - 4.6 * u,
+          waist.x - waistHalf * 1.62, waist.y + 3.8 * u,
           waist.x - waistHalf * 1.12, waist.y
         );
         // Waist out into the bust lobe.
@@ -398,7 +425,7 @@ export class RaveDancer {
           shoulder.x - shHalf * 0.98, shoulder.y
         );
         // Shoulder line.
-        c.quadraticCurveTo(shoulder.x, shoulder.y - 2.6 * u, shoulder.x + shHalf * 0.98, shoulder.y);
+        c.quadraticCurveTo(shoulder.x, shoulder.y - 3.4 * u, shoulder.x + shHalf * 0.98, shoulder.y);
         // Mirror: underarm -> bust -> waist -> hip.
         c.bezierCurveTo(
           shoulder.x + shHalf * 1.22, shoulder.y + 3.0 * u,
@@ -411,8 +438,8 @@ export class RaveDancer {
           waist.x + waistHalf * 1.12, waist.y
         );
         c.bezierCurveTo(
-          waist.x + waistHalf * 1.5, waist.y + 3.4 * u,
-          hipX + hipHalf * 1.02, hipY - 5.0 * u,
+          waist.x + waistHalf * 1.62, waist.y + 3.8 * u,
+          hipX + hipHalf * 1.05, hipY - 4.6 * u,
           hipX + hipHalf, hipY - 0.5 * u
         );
         c.quadraticCurveTo(hipX, hipY + 6.5 * u, hipX - hipHalf, hipY - 0.5 * u);
@@ -421,10 +448,10 @@ export class RaveDancer {
 
       // Neck + arms.
       cap(neckBase, head, 4.6 * u, 4.2 * u);
-      cap(shL, elbowL, 5.0 * u, 3.8 * u);
-      cap(elbowL, handL, 3.8 * u, 2.8 * u);
-      cap(shR, elbowR, 5.0 * u, 3.8 * u);
-      cap(elbowR, handR, 3.8 * u, 2.8 * u);
+      cap(shL, elbowL, 4.7 * u, 3.4 * u);
+      cap(elbowL, handL, 3.4 * u, 2.4 * u);
+      cap(shR, elbowR, 4.7 * u, 3.4 * u);
+      cap(elbowR, handR, 3.4 * u, 2.4 * u);
       ell(handL.x, handL.y, 1.7 * u, 1.7 * u, 0);
       ell(handR.x, handR.y, 1.7 * u, 1.7 * u, 0);
 
@@ -594,7 +621,7 @@ export class RaveDancer {
           for (let i = 1; i < links; i++) {
             const t0 = (i - 1) / links;
             const t1 = i / links;
-            const w = (2.9 - 2.0 * t1) * u;
+            const w = (4.1 - 2.9 * t1) * u;
             g.strokeStyle = pass === 0 ? "#ff5a24" : "rgba(255, 210, 170, 0.55)";
             g.lineWidth = pass === 0 ? w : Math.max(0.6, w * 0.32);
             g.beginPath();
@@ -615,16 +642,28 @@ export class RaveDancer {
           }
         }
 
-        // The last link already draws with a round cap and a 0.9u taper, so
-        // the tail finishes in a clean rounded point rather than a bulb.
+        // Devil spade tip. Built from quadratic curves and then stroked with
+        // its own fill colour so every corner, including the point, is round.
         const tip = chain[links - 1];
         const prev = chain[links - 2];
-        g.strokeStyle = "#ff5a24";
-        g.lineWidth = 1.7 * u;
+        g.save();
+        g.translate(tip.x, tip.y);
+        g.rotate(Math.atan2(tip.y - prev.y, tip.x - prev.x));
         g.beginPath();
-        g.moveTo((tip.x + prev.x) * 0.5, (tip.y + prev.y) * 0.5);
-        g.lineTo(tip.x, tip.y);
+        g.moveTo(-0.4 * u, 0);
+        g.quadraticCurveTo(-2.2 * u, -3.5 * u, 1.1 * u, -2.3 * u);
+        g.quadraticCurveTo(2.7 * u, -1.3 * u, 5.4 * u, 0);
+        g.quadraticCurveTo(2.7 * u, 1.3 * u, 1.1 * u, 2.3 * u);
+        g.quadraticCurveTo(-2.2 * u, 3.5 * u, -0.4 * u, 0);
+        g.closePath();
+        g.lineJoin = "round";
+        g.lineCap = "round";
+        g.fillStyle = "#ff2a12";
+        g.strokeStyle = "#ff2a12";
+        g.lineWidth = 1.2 * u;
+        g.fill();
         g.stroke();
+        g.restore();
       }
 
       // 2. Body union, dilated by stroking every shape.
