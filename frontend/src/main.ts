@@ -229,7 +229,7 @@ class WubApp {
   private lightshow: RaveLightshowPanel | null = null;
   private lightshowPanelEl: HTMLElement | null | undefined = undefined;
   private lsBearOverlayCanvas: HTMLCanvasElement | null = null;
-  private bearOverlayEnabled = true;
+  private bearOverlayEnabled = false;
   private tapTimestamps: number[] = [];
   private macroBuildupTimer: ReturnType<typeof setInterval> | null = null;
   private twitchChat: TwitchChat | null = null;
