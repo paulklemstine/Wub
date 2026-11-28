@@ -18,6 +18,7 @@ import type { TripMode, TripPalette } from "./psychedelic_bg";
 import { VERSION_INFO } from "./version";
 import { ClientGrooveboxConductor } from "./client_ml_sequencer";
 import { TamagotchiAvatar } from "./tamagotchi";
+import { RaveDancer } from "./rave_dancer";
 import { SingingHeadPanel } from "./singing_head";
 import { TransitionProbe } from "./transition_probe";
 import { buildQualitySummary } from "./quality_metrics";
@@ -287,6 +288,7 @@ class WubApp {
   private clientConductor: ClientGrooveboxConductor | null = null;
   private bpmSliderDragging = false;
   private tamagotchi: TamagotchiAvatar | null = null;
+  private raveDancer: RaveDancer | null = null;
   private singingHead: SingingHeadPanel | null = null;
   private vocalFloatScratch: Float32Array<ArrayBuffer> | null = null;
   private uiEventQueue: UIEvent[] = [];
@@ -357,6 +359,15 @@ class WubApp {
       this.tamagotchi.initDOM();
     } catch (e) {
       console.warn("Tamagotchi init failed:", e);
+    }
+
+    try {
+      this.raveDancer = new RaveDancer();
+      this.raveDancer.attach(
+        document.getElementById("rave-dancer-canvas") as HTMLCanvasElement | null
+      );
+    } catch (e) {
+      console.warn("Rave dancer init failed:", e);
     }
 
     try {
@@ -2640,6 +2651,29 @@ class WubApp {
         drumPunch: glue.drumTransient ? 1.0 : drumsLvl * 0.6,
         freqBins: this.masterFreqScratch,
       });
+    }
+
+    // Centre-stage rave dancer: pinned to the middle of the lightshow, driven
+    // by the same stem analysers as the shader. Runs only while the stage is
+    // on screen so hidden panels cost nothing.
+    if (this.raveDancer !== null && !document.hidden && this.lightshowPanelVisible() && paintA) {
+      const danceDrums = this.analyserLevel("drums");
+      const danceBass = this.analyserLevel("bass");
+      const danceVocals = this.analyserLevel("vocals");
+      const danceOther = this.analyserLevel("other");
+      this.raveDancer.update(
+        {
+          drums: danceDrums,
+          bass: danceBass,
+          vocals: danceVocals,
+          other: danceOther,
+          mix: Math.max(danceDrums, danceBass, danceVocals, danceOther),
+          bpm: this.bpm,
+          section: this.lastGrooveboxMeta?.section ?? "GROOVE_A",
+        },
+        elapsed / 1000
+      );
+      this.raveDancer.draw();
     }
 
     if (this.singingHead !== null && paintB) {
