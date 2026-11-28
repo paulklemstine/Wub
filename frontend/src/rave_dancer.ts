@@ -893,7 +893,90 @@ export class RaveDancer {
       ctx.stroke();
     }
 
-    // Knee creases only: no seams running up the thighs.    // Knee creases only: no seams running up the thighs.
+    // Breast contour: an arc around each lobe so the form reads as volume
+    // rather than a flat shelf, riding the sway and the bounce.
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(
+        shoulder.x + sd * bustHalf * 0.47 + bustSway,
+        bustY + bustDrop * 0.08,
+        bustHalf * 0.47,
+        bustDrop * 0.64,
+        sd * -0.14,
+        Math.PI * 0.12,
+        Math.PI * 1.12
+      );
+      ctx.stroke();
+    }
+
+    // -- mini string bikini ---------------------------------------------------
+    const stringColor = isAngel ? "rgba(236, 252, 255, 0.96)" : "rgba(255, 214, 122, 0.96)";
+    ctx.save();
+    ctx.strokeStyle = stringColor;
+    ctx.fillStyle = stringColor;
+    ctx.lineWidth = 0.5 * u;
+    ctx.lineCap = "round";
+    ctx.shadowBlur = 9 * u * (0.3 + 0.5 * glow);
+    ctx.shadowColor = stringColor;
+
+    // Tiny triangle cups + halter strings + under-band.
+    for (const sd of [-1, 1]) {
+      const cx = shoulder.x + sd * bustHalf * 0.46 + bustSway;
+      const cy = bustY + bustDrop * 0.16;
+      const halfW = bustHalf * 0.21;
+      ctx.beginPath();
+      ctx.moveTo(cx - halfW, cy - bustDrop * 0.20);
+      ctx.lineTo(cx + halfW, cy - bustDrop * 0.20);
+      ctx.quadraticCurveTo(cx, cy + bustDrop * 0.26, cx - halfW, cy - bustDrop * 0.20);
+      ctx.closePath();
+      ctx.globalAlpha = 0.34;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + sd * halfW * 0.2, cy - bustDrop * 0.20);
+      ctx.quadraticCurveTo(
+        neckBase.x + sd * 1.7 * u,
+        neckBase.y + 0.5 * u,
+        neckBase.x,
+        neckBase.y - 0.6 * u
+      );
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x - bustHalf * 0.90 + bustSway, bustY + bustDrop * 0.50);
+    ctx.quadraticCurveTo(
+      shoulder.x + bustSway,
+      bustY + bustDrop * 0.74,
+      shoulder.x + bustHalf * 0.90 + bustSway,
+      bustY + bustDrop * 0.50
+    );
+    ctx.stroke();
+
+    // Slingshot bottoms + hip strings.
+    ctx.beginPath();
+    ctx.moveTo(hipX - hipHalf * 0.30, hipY - 1.2 * u);
+    ctx.lineTo(hipX, hipY + 4.4 * u);
+    ctx.lineTo(hipX + hipHalf * 0.30, hipY - 1.2 * u);
+    ctx.closePath();
+    ctx.globalAlpha = 0.30;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.stroke();
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(hipX + sd * hipHalf * 0.30, hipY - 1.2 * u);
+      ctx.quadraticCurveTo(
+        hipX + sd * hipHalf * 0.94,
+        hipY - 6.4 * u,
+        hipX + sd * hipHalf * 0.52,
+        waist.y + 1.2 * u
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Knee creases only: no seams running up the thighs.
     for (const knee of [kneeL, kneeR]) {
       ctx.beginPath();
       ctx.arc(knee.x, knee.y, 2.1 * u, Math.PI * 0.15, Math.PI * 0.85);
