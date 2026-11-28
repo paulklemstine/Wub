@@ -162,6 +162,7 @@ export class RaveDancer {
 
   // Weighted tail: verlet chain that drags behind her hips.
   private tailChain: Array<{ x: number; y: number; px: number; py: number }> = [];
+  private tailKick = 0;
 
   /** "devil" gets horns and a spade tail; "angel" gets wings and a halo. */
   public variant: "devil" | "angel" = "devil";
@@ -209,6 +210,7 @@ export class RaveDancer {
       this.hipVel += 4.2 * this.stepSide;
       this.chestVel += 2.6;
       this.hairVel += 1.4;
+      this.tailKick = 1;
     }
     this.beatPulse = Math.max(0, this.beatPulse - step * 4.2);
 
@@ -369,10 +371,10 @@ export class RaveDancer {
 
     // Full frontal: one continuous hourglass, bust carved into the same edge so
     // there are no glued-on lumps. Exaggerated on purpose.
-    const hipHalf = 11.3 * u * (1 + 0.06 * this.hip + twerk * 0.05);
-    const waistHalf = 2.6 * u;
-    const shHalf = 5.9 * u;
-    const bustHalf = 10.4 * u * (1 + 0.16 * chestDrive);
+    const hipHalf = 10.7 * u * (1 + 0.06 * this.hip + twerk * 0.05);
+    const waistHalf = 2.55 * u;
+    const shHalf = 6.1 * u;
+    const bustHalf = 9.7 * u * (1 + 0.16 * chestDrive);
     const bustY = shoulder.y + 9.0 * u - chestDrive * 1.5 * u;
     const bustDrop = 6.6 * u * (1 + 0.14 * chestDrive);
     const waist: Pt = {
@@ -395,10 +397,10 @@ export class RaveDancer {
       };
 
       // Legs + feet.
-      cap(hipL, kneeL, 11.4 * u, 6.6 * u);
-      cap(kneeL, footL, 6.1 * u, 3.1 * u);
-      cap(hipR, kneeR, 11.4 * u, 6.6 * u);
-      cap(kneeR, footR, 6.1 * u, 3.1 * u);
+      cap(hipL, kneeL, 10.3 * u, 6.2 * u);
+      cap(kneeL, footL, 5.8 * u, 2.7 * u);
+      cap(hipR, kneeR, 10.3 * u, 6.2 * u);
+      cap(kneeR, footR, 5.8 * u, 2.7 * u);
       ell(footL.x, footL.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
       ell(footR.x, footR.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
 
@@ -561,8 +563,8 @@ export class RaveDancer {
       if (!isAngel) {
         const rootX = hipX + 5.4 * u;
         const rootY = hipY - 1.8 * u;
-        const links = 9;
-        const seg = 2.55 * u;
+        const links = 15;
+        const seg = 1.85 * u;
         if (this.tailChain.length !== links) {
           this.tailChain = [];
           for (let i = 0; i < links; i++) {
@@ -572,6 +574,7 @@ export class RaveDancer {
           }
         }
         const chain = this.tailChain;
+        this.tailKick *= 0.90;
         chain[0].x = rootX;
         chain[0].y = rootY;
         chain[0].px = rootX;
@@ -590,9 +593,16 @@ export class RaveDancer {
           // A travelling wave down the chain: this is what makes it flop and
           // curl instead of sticking out like a rod.
           const t = i / links;
-          const wave = Math.sin(this.time * 5.2 - i * 0.85) * 0.30 * u * (0.35 + t);
-          node.x += vx + drift * (1 - 0.25 * t) + wave;
-          node.y += vy + sag * (1 + 0.55 * t);
+          // Two overlapping waves at different frequencies plus the beat kick
+          // make the whole thing thrash instead of swinging as one piece.
+          const wave =
+            Math.sin(this.time * 5.2 - i * 0.85) * 0.34 * u * (0.30 + t) +
+            Math.sin(this.time * 9.1 - i * 1.6) * 0.16 * u * t;
+          const kick = this.tailKick;
+          node.x += vx + drift * (1 - 0.25 * t) + wave
+            + kick * Math.sin(i * 1.7) * 1.5 * u * t;
+          node.y += vy + sag * (1 + 0.55 * t)
+            + kick * Math.cos(i * 1.3) * 0.7 * u * t;
         }
         // Distance constraints, root pinned.
         for (let iter = 0; iter < 3; iter++) {
@@ -621,7 +631,7 @@ export class RaveDancer {
           for (let i = 1; i < links; i++) {
             const t0 = (i - 1) / links;
             const t1 = i / links;
-            const w = (4.1 - 2.9 * t1) * u;
+            const w = (5.0 - 3.5 * t1) * u;
             g.strokeStyle = pass === 0 ? "#ff5a24" : "rgba(255, 210, 170, 0.55)";
             g.lineWidth = pass === 0 ? w : Math.max(0.6, w * 0.32);
             g.beginPath();
