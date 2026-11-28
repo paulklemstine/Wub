@@ -1595,6 +1595,106 @@ export class TamagotchiAvatar {
     }
     ctx.restore();
 
+    // -------------------------------------------------------------------------
+    // 4B. BURLESQUE BUST WITH SPINNING PASTIES (AUDIO-REACTIVE TOPLESS GLAM)
+    // -------------------------------------------------------------------------
+    if (vis.showPasties) {
+      const mixEnv = this.mixEnv;
+      const mixPunch = this.mixPunch;
+      // Tassels twirl with the tempo; hype + kick make them whirl.
+      const hype = Math.min(1.4, mixEnv + mixPunch * 0.8);
+      this.pastieSpin += dt * (bpm / 60) * Math.PI * (0.5 + 1.6 * hype);
+      const bounce = (Math.min(1.3, drumLevel * 1.2) * 5.5 + mixPunch * 2.0) * scaleY;
+      const jiggle = 1 + 0.045 * Math.min(1.3, drumLevel * 1.2) * Math.sin(t * 9.0);
+      const bx = cx;
+      const by = cy + 78 * scaleY - bounce;
+      const mw = 26 * scaleX;
+      const mh = 22 * scaleY * jiggle;
+      const spreadX = 21 * scaleX;
+
+      ctx.save();
+      // Soft burlesque bust: plush neon-glow mounds + cleavage shadow.
+      const bustGrad = ctx.createRadialGradient(
+        bx, by - mh * 0.3, 2,
+        bx, by, mw * 2.1
+      );
+      bustGrad.addColorStop(0.0, "rgba(255, 214, 235, 0.95)");
+      bustGrad.addColorStop(0.55, "rgba(255, 110, 190, 0.75)");
+      bustGrad.addColorStop(1.0, "rgba(190, 20, 130, 0.0)");
+      ctx.fillStyle = bustGrad;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(bx + side * spreadX, by, mw, mh, side * -0.18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(120, 0, 60, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(bx, by + mh * 0.28, mw * 0.24, mh * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ff9ed2";
+      ctx.lineWidth = 1.6;
+      ctx.shadowBlur = 10 + 14 * hype;
+      ctx.shadowColor = "#ff2e93";
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(bx + side * spreadX, by, mw, mh, side * -0.18, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Pasties: gold star-bursts that flare when she sings, plus twirling tassels.
+      const sparkle = 0.45 + 0.55 * Math.min(1, vocalsLevel * 2.2 + mixPunch * 0.6);
+      const tasselLen = (13 + 9 * hype) * baseScale;
+      for (const side of [-1, 1]) {
+        const px = bx + side * spreadX;
+        const py = by - mh * 0.12 - bounce * 0.15;
+        // Star-burst pastie.
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.shadowBlur = 12 * sparkle + 6;
+        ctx.shadowColor = "#ffd76a";
+        ctx.fillStyle = "#ffe9a8";
+        ctx.beginPath();
+        const spikes = 8;
+        const pr1 = 8.2 * baseScale * (0.9 + 0.25 * sparkle);
+        const pr2 = pr1 * 0.45;
+        for (let k = 0; k < spikes * 2; k++) {
+          const a = (k / (spikes * 2)) * Math.PI * 2 + t * 0.8 * side;
+          const rr = k % 2 === 0 ? pr1 : pr2;
+          const vx = Math.cos(a) * rr;
+          const vy = Math.sin(a) * rr;
+          if (k === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#ff9d00";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        // Twirling tassels: mirrored spin, 3 strands each.
+        const dir = side > 0 ? 1 : -1;
+        for (let k = 0; k < 3; k++) {
+          const a = dir * this.pastieSpin + (k * Math.PI * 2) / 3;
+          const tx = Math.cos(a) * tasselLen;
+          const ty = Math.sin(a) * tasselLen * 0.8 + tasselLen * 0.35;
+          const tGrad = ctx.createLinearGradient(0, 0, tx, ty);
+          tGrad.addColorStop(0, "#fff7d6");
+          tGrad.addColorStop(1, "#ff2e93");
+          ctx.strokeStyle = tGrad;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(tx * 0.4, ty * 0.6 - 3 * scaleY, tx, ty);
+          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(tx, ty, 1.6 * baseScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
     void rmsLevel;
   }
 
@@ -1922,104 +2022,6 @@ export class TamagotchiAvatar {
       ctx.arc(0, 0, Math.max(1.8, bw * 0.28), 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
-      ctx.restore();
-    }
-
-    // -------------------------------------------------------------------------
-    // 4B. BURLESQUE BUST WITH SPINNING PASTIES (AUDIO-REACTIVE TOPLESS GLAM)
-    // -------------------------------------------------------------------------
-    if (vis.showPasties) {
-      // Tassels twirl with the tempo; hype + kick make them whirl.
-      const hype = Math.min(1.4, mixEnv + mixPunch * 0.8);
-      this.pastieSpin += dt * (bpm / 60) * Math.PI * (0.5 + 1.6 * hype);
-      const bounce = (Math.min(1.3, drumLevel * 1.2) * 5.5 + mixPunch * 2.0) * scaleY;
-      const jiggle = 1 + 0.045 * Math.min(1.3, drumLevel * 1.2) * Math.sin(t * 9.0);
-      const bx = cx;
-      const by = cy + 76 * scaleY - bounce;
-      const mw = 23 * scaleX;
-      const mh = 19 * scaleY * jiggle;
-      const spreadX = 19 * scaleX;
-
-      ctx.save();
-      // Soft burlesque bust: plush neon-glow mounds + cleavage shadow.
-      const bustGrad = ctx.createRadialGradient(
-        bx, by - mh * 0.3, 2,
-        bx, by, mw * 2.1
-      );
-      bustGrad.addColorStop(0.0, "rgba(255, 214, 235, 0.95)");
-      bustGrad.addColorStop(0.55, "rgba(255, 110, 190, 0.75)");
-      bustGrad.addColorStop(1.0, "rgba(190, 20, 130, 0.0)");
-      ctx.fillStyle = bustGrad;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.ellipse(bx + side * spreadX, by, mw, mh, side * -0.18, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = "rgba(120, 0, 60, 0.35)";
-      ctx.beginPath();
-      ctx.ellipse(bx, by + mh * 0.28, mw * 0.24, mh * 0.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#ff9ed2";
-      ctx.lineWidth = 1.6;
-      ctx.shadowBlur = 10 + 14 * hype;
-      ctx.shadowColor = "#ff2e93";
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.ellipse(bx + side * spreadX, by, mw, mh, side * -0.18, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Pasties: gold star-bursts that flare when she sings, plus twirling tassels.
-      const sparkle = 0.45 + 0.55 * Math.min(1, vocalsLevel * 2.2 + mixPunch * 0.6);
-      const tasselLen = (11 + 7 * hype) * baseScale;
-      for (const side of [-1, 1]) {
-        const px = bx + side * spreadX;
-        const py = by - mh * 0.12 - bounce * 0.15;
-        // Star-burst pastie.
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.shadowBlur = 12 * sparkle + 6;
-        ctx.shadowColor = "#ffd76a";
-        ctx.fillStyle = "#ffe9a8";
-        ctx.beginPath();
-        const spikes = 8;
-        const pr1 = 6.4 * baseScale * (0.9 + 0.25 * sparkle);
-        const pr2 = pr1 * 0.45;
-        for (let k = 0; k < spikes * 2; k++) {
-          const a = (k / (spikes * 2)) * Math.PI * 2 + t * 0.8 * side;
-          const rr = k % 2 === 0 ? pr1 : pr2;
-          const vx = Math.cos(a) * rr;
-          const vy = Math.sin(a) * rr;
-          if (k === 0) ctx.moveTo(vx, vy);
-          else ctx.lineTo(vx, vy);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = "#ff9d00";
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-        // Twirling tassels: mirrored spin, 3 strands each.
-        const dir = side > 0 ? 1 : -1;
-        for (let k = 0; k < 3; k++) {
-          const a = dir * this.pastieSpin + (k * Math.PI * 2) / 3;
-          const tx = Math.cos(a) * tasselLen;
-          const ty = Math.sin(a) * tasselLen * 0.8 + tasselLen * 0.35;
-          const tGrad = ctx.createLinearGradient(0, 0, tx, ty);
-          tGrad.addColorStop(0, "#fff7d6");
-          tGrad.addColorStop(1, "#ff2e93");
-          ctx.strokeStyle = tGrad;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.quadraticCurveTo(tx * 0.4, ty * 0.6 - 3 * scaleY, tx, ty);
-          ctx.stroke();
-          ctx.fillStyle = "#ffffff";
-          ctx.beginPath();
-          ctx.arc(tx, ty, 1.6 * baseScale, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
       ctx.restore();
     }
 
