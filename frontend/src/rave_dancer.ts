@@ -314,8 +314,8 @@ export class RaveDancer {
     const upperArm = 13 * u;
     const foreArm = 12 * u;
 
-    const hipL: Pt = { x: hipX - 4.8 * u, y: hipY - 1 * u };
-    const hipR: Pt = { x: hipX + 4.8 * u, y: hipY - 1 * u };
+    const hipL: Pt = { x: hipX - 4.2 * u, y: hipY - 0.5 * u };
+    const hipR: Pt = { x: hipX + 4.2 * u, y: hipY - 0.5 * u };
 
     // The beat picks which foot pops; the other stays planted.
     const liftL = (Math.max(0, Math.sin(phase)) * 5.5 + (side > 0 ? accent * 7 : 0)) * u * (0.4 + 0.6 * this.hip);
@@ -379,7 +379,7 @@ export class RaveDancer {
 
     // Full frontal: one continuous hourglass, bust carved into the same edge so
     // there are no glued-on lumps. Exaggerated on purpose.
-    const hipHalf = 11.1 * u * (1 + 0.06 * this.hip + twerk * 0.05);
+    const hipHalf = 9.9 * u * (1 + 0.05 * this.hip + twerk * 0.04);
     const waistHalf = 2.45 * u;
     const shHalf = 5.9 * u;
     const bustHalf = 10.5 * u * (1 + 0.20 * chestDrive);
@@ -409,10 +409,10 @@ export class RaveDancer {
       };
 
       // Legs + feet.
-      cap(hipL, kneeL, 11.2 * u, 6.6 * u);
-      cap(kneeL, footL, 6.2 * u, 2.9 * u);
-      cap(hipR, kneeR, 11.2 * u, 6.6 * u);
-      cap(kneeR, footR, 6.2 * u, 2.9 * u);
+      cap(hipL, kneeL, 9.9 * u, 6.2 * u);
+      cap(kneeL, footL, 5.9 * u, 2.8 * u);
+      cap(hipR, kneeR, 9.9 * u, 6.2 * u);
+      cap(kneeR, footR, 5.9 * u, 2.8 * u);
       ell(footL.x, footL.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
       ell(footR.x, footR.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
 
@@ -423,9 +423,9 @@ export class RaveDancer {
         c.moveTo(hipX, hipY + 6.6 * u);
         // Left hip out to its widest point.
         c.bezierCurveTo(
-          hipX - hipHalf * 0.58, hipY + 5.0 * u,
-          hipX - hipHalf * 1.04, hipY + 1.8 * u,
-          hipX - hipHalf, hipY - 0.8 * u
+          hipX - hipHalf * 0.52, hipY + 5.4 * u,
+          hipX - hipHalf * 1.00, hipY + 1.4 * u,
+          hipX - hipHalf, hipY - 1.2 * u
         );
         // Hip in to the waist.
         c.bezierCurveTo(
@@ -467,8 +467,8 @@ export class RaveDancer {
           hipX + hipHalf, hipY - 0.8 * u
         );
         c.bezierCurveTo(
-          hipX + hipHalf * 1.04, hipY + 1.8 * u,
-          hipX + hipHalf * 0.58, hipY + 5.0 * u,
+          hipX + hipHalf * 1.00, hipY + 1.4 * u,
+          hipX + hipHalf * 0.52, hipY + 5.4 * u,
           hipX, hipY + 6.6 * u
         );
         c.closePath();
@@ -641,6 +641,25 @@ export class RaveDancer {
             const k = maxReach / dist;
             chain[i].x = chain[0].x + dx * k;
             chain[i].y = chain[0].y + dy * k;
+          }
+        }
+
+        // Thickness constraint: a real rope resists folding back through
+        // itself. Keeping every other link a minimum distance apart gives the
+        // chain volume, so it kinks and coils instead of collapsing flat.
+        for (let i = 2; i < links; i++) {
+          const a = chain[i - 2];
+          const b = chain[i];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const minSpan = seg * 1.22;
+          if (dist < minSpan) {
+            const push = ((minSpan - dist) / dist) * 0.5;
+            b.x += dx * push;
+            b.y += dy * push;
+            a.x -= dx * push;
+            a.y -= dy * push;
           }
         }
 
