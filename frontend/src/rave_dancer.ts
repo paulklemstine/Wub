@@ -152,6 +152,15 @@ export class RaveDancer {
   private lastKick = 0;
   private visible = true;
 
+  /** "devil" gets horns and a spade tail; "angel" gets wings and a halo. */
+  public variant: "devil" | "angel" = "devil";
+  /** Horizontal placement as a fraction of the stage width. */
+  public centerX = 0.5;
+  /** Size multiplier so two figures can share the stage. */
+  public sizeScale = 1;
+  /** Offsets her place in the 7-move routine so the duo is never in lockstep. */
+  public moveBias = 0;
+
   public attach(canvas: HTMLCanvasElement | null): void {
     this.canvas = canvas;
     this.ctx = canvas ? canvas.getContext("2d") : null;
@@ -191,7 +200,7 @@ export class RaveDancer {
     }
     this.beatPulse = Math.max(0, this.beatPulse - step * 4.2);
 
-    const moveIdx = Math.floor(beat / 8) % MOVES.length;
+    const moveIdx = (Math.floor(beat / 8) + this.moveBias) % MOVES.length;
     for (let i = 0; i < MOVES.length; i++) {
       const target = i === moveIdx ? 1 : 0;
       this.moveW[i] += (target - this.moveW[i]) * Math.min(1, step * 2.5);
@@ -215,7 +224,7 @@ export class RaveDancer {
   }
 
   /** Paint her into the attached canvas, centred on the stage. */
-  public draw(): void {
+  public draw(clear = true): void {
     if (!this.visible || !this.canvas) return;
     if (!this.ctx) this.ctx = this.canvas.getContext("2d");
     const ctx = this.ctx;
@@ -229,16 +238,18 @@ export class RaveDancer {
       this.canvas.width = w;
       this.canvas.height = h;
     }
-    ctx.clearRect(0, 0, w, h);
+    if (clear) ctx.clearRect(0, 0, w, h);
 
-    const u = Math.min(w, h) / 135;
-    const originX = w * 0.5;
+    const isAngel = this.variant === "angel";
+    const u = (Math.min(w, h) / 135) * this.sizeScale;
+    const originX = w * this.centerX;
     const hipLineY = h * 0.615;
     const phase = this.phase;
     const glow = this.glow;
     const accent = this.beatPulse;
     const side = this.stepSide;
-    const rimColor = "#ff3410";
+    const rimColor = isAngel ? "#9fe9ff" : "#ff3410";
+    const backGlow = isAngel ? "255, 200, 120" : "255, 40, 20";
     const mv = this.moveW;
     let wSway = 0;
     let wTwerk = 0;
@@ -443,8 +454,8 @@ export class RaveDancer {
         c.closePath();
       });
 
-      // Horns.
-      for (const s of [-1, 1]) {
+      // Horns (devil only).
+      for (const s of isAngel ? [] : [-1, 1]) {
         shapes.push(() => {
           c.beginPath();
           c.moveTo(head.x + s * headR * 0.46, head.y - headR * 0.82);
@@ -481,10 +492,43 @@ export class RaveDancer {
       g.rotate(bodyRoll);
       g.translate(-hipX, -hipY);
 
-      // 1. TAIL, drawn first so the punch-out below erases everything of it
-      //    that lies inside her silhouette. It can only be seen behind her.
+      // 1a. ANGEL WINGS: behind the shoulders, masked out inside her body.
+      if (isAngel) {
+        // Broad wing per side: long leading edge, three primaries on the
+        // trailing edge, rooted at the shoulder blade so the punch keeps it
+        // clear of her body.
+        g.strokeStyle = "rgba(165, 236, 255, 0.95)";
+        g.lineWidth = 0.55 * u;
+        for (const sd of [-1, 1]) {
+          const bx = shoulder.x;
+          const by = shoulder.y;
+          const px = (n: number): number => bx + sd * n * u;
+          const py = (n: number): number => by + n * u;
+          const grad = g.createLinearGradient(px(9), py(-4), px(33), py(-30));
+          grad.addColorStop(0, "rgba(80, 180, 255, 0.28)");
+          grad.addColorStop(0.5, "rgba(185, 235, 255, 0.80)");
+          grad.addColorStop(1, "rgba(255, 255, 255, 0.96)");
+          g.fillStyle = grad;
+          g.beginPath();
+          g.moveTo(px(9), py(-4));
+          g.quadraticCurveTo(px(18), py(-26), px(33), py(-30));
+          g.quadraticCurveTo(px(30), py(-16), px(31), py(-10));
+          g.quadraticCurveTo(px(24), py(-18), px(23), py(-12));
+          g.quadraticCurveTo(px(25), py(-2), px(26), py(2));
+          g.quadraticCurveTo(px(19), py(-4), px(17), py(2));
+          g.quadraticCurveTo(px(16), py(8), px(15), py(12));
+          g.quadraticCurveTo(px(11), py(6), px(9), py(-4));
+          g.closePath();
+          g.fill();
+          g.stroke();
+        }
+      }
+
+      // 1b. TAIL (devil only), drawn first so the punch-out below erases
+      //     everything of it that lies inside her silhouette.
       const tailWhip = this.hair;
       const tailBase: Pt = { x: hipX + 2.5 * u, y: hipY - 4 * u };
+      if (!isAngel) {
       const t1: Pt = {
         x: hipX + (17 + 5 * tailWhip) * u + sway * 1.5 * u,
         y: hipY + (2 - 5 * tailWhip) * u,
@@ -512,6 +556,7 @@ export class RaveDancer {
       g.fillStyle = "#ff2a12";
       g.fill();
       g.restore();
+      }
 
       // 2. Body union, dilated by stroking every shape.
       const ring = Math.max(1.1, 0.85 * u);
@@ -546,7 +591,7 @@ export class RaveDancer {
 
     // Backlight so the black body reads against the shader.
     const halo = ctx.createRadialGradient(hipX, hipY - 6 * u, 2 * u, hipX, hipY - 6 * u, 46 * u);
-    halo.addColorStop(0, `rgba(255, 40, 20, ${0.16 + 0.20 * glow})`);
+    halo.addColorStop(0, `rgba(${backGlow}, ${0.16 + 0.20 * glow})`);
     halo.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -598,7 +643,7 @@ export class RaveDancer {
     ctx.translate(-hipX, -hipY);
 
     // -- hints of curves and creases (all inside the silhouette) -------------
-    const crease = `rgba(255, 132, 80, ${0.34 + 0.38 * glow})`;
+    const crease = `rgba(${backGlow}, ${0.34 + 0.38 * glow})`;
     ctx.strokeStyle = crease;
     ctx.lineWidth = 0.42 * u;
     ctx.lineCap = "round";
@@ -645,7 +690,7 @@ export class RaveDancer {
     ctx.stroke();
     ctx.strokeStyle = `rgba(255, 120, 70, ${0.18 + 0.24 * glow})`;
     // Hip creases: short, low-contrast hints only.
-    ctx.strokeStyle = `rgba(255, 120, 70, ${0.12 + 0.16 * glow})`;
+    ctx.strokeStyle = `rgba(${backGlow}, ${0.12 + 0.16 * glow})`;
     for (const s of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(hipX + s * hipHalf * 0.72, hipY - 1.6 * u);
@@ -662,6 +707,27 @@ export class RaveDancer {
       ctx.beginPath();
       ctx.arc(knee.x, knee.y, 2.1 * u, Math.PI * 0.15, Math.PI * 0.85);
       ctx.stroke();
+    }
+
+    // -- halo (angel only) ---------------------------------------------------
+    if (isAngel) {
+      ctx.save();
+      ctx.strokeStyle = "#dff4ff";
+      ctx.lineWidth = 1.5 * u;
+      ctx.shadowBlur = 20 * u * (0.4 + 0.6 * glow);
+      ctx.shadowColor = "#7fe0ff";
+      ctx.beginPath();
+      ctx.ellipse(
+        head.x,
+        head.y - headR * 1.52,
+        headR * 0.64,
+        headR * 0.20,
+        headTilt * 0.4,
+        0,
+        TAU
+      );
+      ctx.stroke();
+      ctx.restore();
     }
 
     // -- her face: the creature's own eyes and mouth, blown up ---------------

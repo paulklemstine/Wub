@@ -289,6 +289,7 @@ class WubApp {
   private bpmSliderDragging = false;
   private tamagotchi: TamagotchiAvatar | null = null;
   private raveDancer: RaveDancer | null = null;
+  private raveAngel: RaveDancer | null = null;
   private singingHead: SingingHeadPanel | null = null;
   private vocalFloatScratch: Float32Array<ArrayBuffer> | null = null;
   private uiEventQueue: UIEvent[] = [];
@@ -362,14 +363,25 @@ class WubApp {
     }
 
     try {
+      const stageCanvas = document.getElementById("rave-dancer-canvas") as HTMLCanvasElement | null;
+      const faceCanvas = document.getElementById("tamagotchi-canvas") as HTMLCanvasElement | null;
+
+      // Devil on the left third, angel on the right; both wear the creature's
+      // own animated eyes and mouth and share one stage canvas.
       this.raveDancer = new RaveDancer();
-      this.raveDancer.attach(
-        document.getElementById("rave-dancer-canvas") as HTMLCanvasElement | null
-      );
-      // She wears the creature's own animated eyes and mouth.
-      this.raveDancer.attachFace(
-        document.getElementById("tamagotchi-canvas") as HTMLCanvasElement | null
-      );
+      this.raveDancer.attach(stageCanvas);
+      this.raveDancer.attachFace(faceCanvas);
+      this.raveDancer.variant = "devil";
+      this.raveDancer.centerX = 0.40;
+      this.raveDancer.sizeScale = 0.82;
+
+      this.raveAngel = new RaveDancer();
+      this.raveAngel.attach(stageCanvas);
+      this.raveAngel.attachFace(faceCanvas);
+      this.raveAngel.variant = "angel";
+      this.raveAngel.centerX = 0.60;
+      this.raveAngel.sizeScale = 0.82;
+      this.raveAngel.moveBias = 3;
     } catch (e) {
       console.warn("Rave dancer init failed:", e);
     }
@@ -2665,23 +2677,32 @@ class WubApp {
       const danceBass = this.analyserLevel("bass");
       const danceVocals = this.analyserLevel("vocals");
       const danceOther = this.analyserLevel("other");
-      this.raveDancer.update(
-        {
-          drums: danceDrums,
-          bass: danceBass,
-          vocals: danceVocals,
-          other: danceOther,
-          mix: Math.max(danceDrums, danceBass, danceVocals, danceOther),
-          bpm: this.bpm,
-          section: this.lastGrooveboxMeta?.section ?? "GROOVE_A",
-        },
-        elapsed / 1000
-      );
-      // Align her head to where the creature painted its eyes and mouth.
-      if (this.tamagotchi !== null) {
-        this.raveDancer.setFaceAnchor(this.tamagotchi.getFaceAnchor());
+      const danceEnv = {
+        drums: danceDrums,
+        bass: danceBass,
+        vocals: danceVocals,
+        other: danceOther,
+        mix: Math.max(danceDrums, danceBass, danceVocals, danceOther),
+        bpm: this.bpm,
+        section: this.lastGrooveboxMeta?.section ?? "GROOVE_A",
+      };
+      const faceAnchor = this.tamagotchi !== null ? this.tamagotchi.getFaceAnchor() : null;
+
+      // Advance both, then paint: the angel clears the stage, the devil over her.
+      if (this.raveAngel !== null) {
+        this.raveAngel.update(danceEnv, elapsed / 1000);
+        if (faceAnchor !== null) this.raveAngel.setFaceAnchor(faceAnchor);
       }
-      this.raveDancer.draw();
+      if (this.raveDancer !== null) {
+        this.raveDancer.update(danceEnv, elapsed / 1000);
+        if (faceAnchor !== null) this.raveDancer.setFaceAnchor(faceAnchor);
+      }
+      if (this.raveAngel !== null) {
+        this.raveAngel.draw(true);
+        if (this.raveDancer !== null) this.raveDancer.draw(false);
+      } else if (this.raveDancer !== null) {
+        this.raveDancer.draw(true);
+      }
     }
 
     if (this.singingHead !== null && paintB) {
