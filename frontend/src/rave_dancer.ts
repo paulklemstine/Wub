@@ -382,13 +382,13 @@ export class RaveDancer {
     const hipHalf = 9.9 * u * (1 + 0.05 * this.hip + twerk * 0.04);
     const waistHalf = 2.45 * u;
     const shHalf = 5.9 * u;
-    const bustHalf = 10.5 * u * (1 + 0.20 * chestDrive);
+    const bustHalf = 11.2 * u * (1 + 0.22 * chestDrive);
     // Perky: carried high on the ribcage, and the whole shelf swings on a
     // lag so it trails the hips instead of moving with them.
     const bustSway = Math.sin(phase * 2 - 0.7) * 1.5 * u * wSway;
     const bustLift = chestDrive * 1.9 * u;
-    const bustY = shoulder.y + 8.5 * u - bustLift + Math.sin(phase * 2 - 1.2) * 0.8 * u * wSway;
-    const bustDrop = 6.0 * u * (1 + 0.20 * chestDrive);
+    const bustY = shoulder.y + 8.2 * u - bustLift + Math.sin(phase * 2 - 1.2) * 0.8 * u * wSway;
+    const bustDrop = 6.4 * u * (1 + 0.22 * chestDrive);
     const waist: Pt = {
       x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u + arch * 0.8 * u,
       y: (hipY + shoulder.y) * 0.5,
@@ -420,12 +420,12 @@ export class RaveDancer {
       // matched tangents, so hips, waist and bust flow as a single line.
       shapes.push(() => {
         c.beginPath();
-        c.moveTo(hipX, hipY + 6.6 * u);
+        c.moveTo(hipX, hipY + 6.0 * u);
         // Left hip out to its widest point.
         c.bezierCurveTo(
-          hipX - hipHalf * 0.52, hipY + 5.4 * u,
-          hipX - hipHalf * 1.00, hipY + 1.4 * u,
-          hipX - hipHalf, hipY - 1.2 * u
+          hipX - hipHalf * 0.30, hipY + 4.4 * u,
+          hipX - hipHalf * 0.96, hipY + 2.2 * u,
+          hipX - hipHalf, hipY - 1.6 * u
         );
         // Hip in to the waist.
         c.bezierCurveTo(
@@ -467,9 +467,9 @@ export class RaveDancer {
           hipX + hipHalf, hipY - 0.8 * u
         );
         c.bezierCurveTo(
-          hipX + hipHalf * 1.00, hipY + 1.4 * u,
-          hipX + hipHalf * 0.52, hipY + 5.4 * u,
-          hipX, hipY + 6.6 * u
+          hipX + hipHalf * 0.96, hipY + 2.2 * u,
+          hipX + hipHalf * 0.30, hipY + 4.4 * u,
+          hipX, hipY + 6.0 * u
         );
         c.closePath();
       });
@@ -609,7 +609,7 @@ export class RaveDancer {
         // Verlet integration: drag, a little sag, and a steady outward drift
         // so the tail swings clear of her legs instead of hanging inside them.
         const sag = 0.30 * u;
-        const drift = 1.55 * u;
+        const drift = 1.05 * u;
         for (let i = 1; i < links; i++) {
           const node = chain[i];
           const vx = (node.x - node.px) * 0.955;
@@ -622,8 +622,8 @@ export class RaveDancer {
           // Two overlapping waves at different frequencies plus the beat kick
           // make the whole thing thrash instead of swinging as one piece.
           const wave =
-            Math.sin(this.time * 5.2 - i * 0.85) * 0.52 * u * (0.30 + t) +
-            Math.sin(this.time * 9.1 - i * 1.6) * 0.22 * u * t;
+            Math.sin(this.time * 5.2 - i * 0.85) * 0.18 * u * (0.30 + t) +
+            Math.sin(this.time * 9.1 - i * 1.6) * 0.07 * u * t;
           const kick = this.tailKick;
           node.x += vx + drift * (1 - 0.25 * t) + wave
             + kick * Math.sin(i * 1.7) * 1.5 * u * t;
@@ -666,7 +666,7 @@ export class RaveDancer {
         // Stiffness breathes: firm on the beat, soft between, so the chain
         // alternates between holding a shape and pouring through it.
         const stiff = clamp(
-          0.42 + 0.52 * this.tailKick + 0.18 * Math.sin(this.time * 0.85),
+          0.62 + 0.34 * this.tailKick + 0.12 * Math.sin(this.time * 0.85),
           0.30,
           1
         );
