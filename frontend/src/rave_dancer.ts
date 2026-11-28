@@ -615,23 +615,16 @@ export class RaveDancer {
           }
         }
 
-        // Spade tip, oriented along the last link.
+        // The last link already draws with a round cap and a 0.9u taper, so
+        // the tail finishes in a clean rounded point rather than a bulb.
         const tip = chain[links - 1];
         const prev = chain[links - 2];
-        g.save();
-        g.translate(tip.x, tip.y);
-        g.rotate(Math.atan2(tip.y - prev.y, tip.x - prev.x));
+        g.strokeStyle = "#ff5a24";
+        g.lineWidth = 1.7 * u;
         g.beginPath();
-        g.moveTo(-1.0 * u, 0);
-        g.quadraticCurveTo(-3.0 * u, -4.2 * u, 6.0 * u, 0);
-        g.quadraticCurveTo(-3.0 * u, 4.2 * u, -1.0 * u, 0);
-        g.closePath();
-        g.fillStyle = "#ff2a12";
-        g.fill();
-        g.strokeStyle = "rgba(255, 220, 180, 0.7)";
-        g.lineWidth = 0.4 * u;
+        g.moveTo((tip.x + prev.x) * 0.5, (tip.y + prev.y) * 0.5);
+        g.lineTo(tip.x, tip.y);
         g.stroke();
-        g.restore();
       }
 
       // 2. Body union, dilated by stroking every shape.
