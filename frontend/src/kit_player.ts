@@ -63,6 +63,19 @@ export interface KitPhrase {
   file_duration_sec?: number;
   /** Per-stem 2D nebula coordinates (four clouds in one space). */
   stem_xy?: Partial<Record<StemName, StemXY>>;
+  /**
+   * Vocal-quality gate verdict stamped by scripts/filter_vocal_quality.py
+   * (--annotate). The vocals stem of a "drop" phrase (wrong section /
+   * noisy / breath-only) must never sound: the remix engine skips those
+   * vocals pool entries and kit mode mutes the vocals stem, while the
+   * phrase's other stems keep playing. Absent = unannotated manifest:
+   * play everything, as before.
+   */
+  vocal_quality?: {
+    verdict: "pass" | "drop";
+    reason?: string;
+    score?: number;
+  };
 }
 
 export type KitSteering = Record<StemName, { x: number; y: number }>;
@@ -746,10 +759,24 @@ export class KitPlayer {
       throw new Error(`Kit ${kit.track_id} has no phrases`);
     }
 
+    // Vocal-quality gate: never fetch/decode the vocals stem of a phrase the
+    // bank annotator flagged as awful (wrong section / noisy / breath-only).
+    // The phrase itself still plays (drums/bass/other survive); only the bad
+    // vocal take is muted. Missing buffers are already tolerated downstream.
+    const droppedVocals = kit.phrases.filter((p) => p.vocal_quality?.verdict === "drop");
+    if (droppedVocals.length > 0) {
+      console.info(
+        `[KitPlayer] Muting vocals on ${droppedVocals.length} drop-verdict phrase(s) in kit ${kit.track_id}.`
+      );
+    }
+
     const phrases = await Promise.all(
       kit.phrases.map(async (phrase): Promise<LoadedKitPhrase> => {
         const decoded = await Promise.all(
           STEM_ORDER.map(async (stem): Promise<readonly [StemName, AudioBuffer | null, AudioBuffer | null]> => {
+            if (stem === "vocals" && phrase.vocal_quality?.verdict === "drop") {
+              return [stem, null, null] as const;
+            }
             const asset = phrase.stems?.[stem];
             if (!asset || typeof asset.file !== "string" || asset.file.length === 0) {
               return [stem, null, null] as const;

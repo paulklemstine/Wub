@@ -2792,6 +2792,9 @@ export class StemRemixPlayer {
           const tempoCost = Math.abs(rate - 1);
           for (const stem of STEMS) {
             if (!needSet.has(stem)) continue;
+            // Vocal-quality gate: awful vocal takes (flagged by the bank
+            // annotator) never enter the pool. Other stems are unaffected.
+            if (stem === "vocals" && phrase.vocal_quality?.verdict === "drop") continue;
             const entryKey = `${phrase.id}:${stem}`;
             if (seen.has(entryKey)) continue;
             const asset = phrase.stems?.[stem];
@@ -2827,6 +2830,9 @@ export class StemRemixPlayer {
         for (const phrase of kit.phrases) {
           const entryKey = `${phrase.id}:vocals`;
           if (seen.has(entryKey)) continue;
+          // Even the relaxed backfill never resurrects a drop-verdict vocal:
+          // quiet is better than awful.
+          if (phrase.vocal_quality?.verdict === "drop") continue;
           const duration = Number(phrase.duration_sec);
           if (!(duration > 0)) continue;
           const rate = duration / this.blockSec;
