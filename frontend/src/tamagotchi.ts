@@ -1607,7 +1607,8 @@ export class TamagotchiAvatar {
       const bounce = (Math.min(1.3, drumLevel * 1.2) * 5.5 + mixPunch * 2.0) * scaleY;
       const jiggle = 1 + 0.045 * Math.min(1.3, drumLevel * 1.2) * Math.sin(t * 9.0);
       const bx = cx;
-      const by = cy + 78 * scaleY - bounce;
+      // Sit the chest under the chin, but never let it slide off the buffer.
+      const by = Math.min(cy + 78 * scaleY, h - 40 * scaleY) - bounce;
       const mw = 26 * scaleX;
       const mh = 22 * scaleY * jiggle;
       const spreadX = 21 * scaleX;
