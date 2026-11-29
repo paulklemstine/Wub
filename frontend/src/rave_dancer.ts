@@ -408,49 +408,64 @@ export class RaveDancer {
         });
       };
 
-      // Legs + feet.
-      cap(hipL, kneeL, 9.9 * u, 6.2 * u);
-      cap(kneeL, footL, 5.9 * u, 2.8 * u);
-      cap(hipR, kneeR, 9.9 * u, 6.2 * u);
-      cap(kneeR, footR, 5.9 * u, 2.8 * u);
-      ell(footL.x, footL.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
-      ell(footR.x, footR.y + 0.8 * u, 3.0 * u, 1.7 * u, 0);
-
-      // Torso: one continuous voluptuous contour. Every join is a bezier with
-      // matched tangents, so hips, waist and bust flow as a single line.
+      // ONE continuous body path: crotch -> left leg -> torso -> right leg.
+      // Because the hip flows straight into the thigh in the same path, there
+      // is no union seam and no corner at the leg/hip junction.
       shapes.push(() => {
+        const kneeR0 = 3.1 * u;
+        const ankleR0 = 1.5 * u;
+
         c.beginPath();
         c.moveTo(hipX, hipY + 6.0 * u);
-        // Left hip out to its widest point.
+
+        // Left inner thigh, shin, foot, then back up the outside of the leg.
         c.bezierCurveTo(
-          hipX - hipHalf * 0.30, hipY + 4.4 * u,
-          hipX - hipHalf * 0.96, hipY + 2.2 * u,
-          hipX - hipHalf, hipY - 1.6 * u
+          hipX - 2.4 * u, hipY + 4.6 * u,
+          kneeL.x + kneeR0 + 0.5 * u, kneeL.y - 3 * u,
+          kneeL.x + kneeR0, kneeL.y
         );
-        // Hip in to the waist.
+        c.bezierCurveTo(
+          kneeL.x + kneeR0, kneeL.y + 5 * u,
+          footL.x + ankleR0, footL.y - 4 * u,
+          footL.x + ankleR0, footL.y - 1 * u
+        );
+        c.quadraticCurveTo(
+          footL.x, footL.y + 2.4 * u,
+          footL.x - ankleR0, footL.y - 1 * u
+        );
+        c.bezierCurveTo(
+          footL.x - ankleR0, footL.y - 4 * u,
+          kneeL.x - kneeR0, kneeL.y + 5 * u,
+          kneeL.x - kneeR0, kneeL.y
+        );
+        c.bezierCurveTo(
+          kneeL.x - kneeR0 - 0.4 * u, kneeL.y - 5 * u,
+          hipX - hipHalf, hipY + 4.0 * u,
+          hipX - hipHalf, hipY - 1.2 * u
+        );
+
+        // Left torso: hip -> waist -> bust -> underarm -> shoulder.
         c.bezierCurveTo(
           hipX - hipHalf * 0.98, hipY - 4.6 * u,
           waist.x - waistHalf * 1.95, waist.y + 5.2 * u,
           waist.x - waistHalf * 1.06, waist.y
         );
-        // Waist out into the bust shelf.
         c.bezierCurveTo(
           waist.x - waistHalf * 1.04, waist.y - 4.2 * u,
           shoulder.x - bustHalf * 0.90 + bustSway, bustY + bustDrop * 0.66,
           shoulder.x - bustHalf + bustSway, bustY
         );
-        // Bust up into the underarm.
         c.bezierCurveTo(
           shoulder.x - bustHalf * 0.97 + bustSway, bustY - bustDrop * 0.90,
           shoulder.x - shHalf * 1.28, shoulder.y + 3.6 * u,
           shoulder.x - shHalf * 0.94, shoulder.y
         );
-        // Shoulder line.
         c.quadraticCurveTo(
           shoulder.x, shoulder.y - 3.4 * u,
           shoulder.x + shHalf * 0.94, shoulder.y
         );
-        // Mirror: underarm, bust, waist, hip.
+
+        // Right torso mirror.
         c.bezierCurveTo(
           shoulder.x + shHalf * 1.28, shoulder.y + 3.6 * u,
           shoulder.x + bustHalf * 0.97 + bustSway, bustY - bustDrop * 0.90,
@@ -464,11 +479,32 @@ export class RaveDancer {
         c.bezierCurveTo(
           waist.x + waistHalf * 1.95, waist.y + 5.2 * u,
           hipX + hipHalf * 0.98, hipY - 4.6 * u,
-          hipX + hipHalf, hipY - 0.8 * u
+          hipX + hipHalf, hipY - 1.2 * u
+        );
+
+        // Right leg: outer thigh down, foot, back up the inner thigh.
+        c.bezierCurveTo(
+          hipX + hipHalf, hipY + 4.0 * u,
+          kneeR.x + kneeR0 + 0.4 * u, kneeR.y - 5 * u,
+          kneeR.x + kneeR0, kneeR.y
         );
         c.bezierCurveTo(
-          hipX + hipHalf * 0.96, hipY + 2.2 * u,
-          hipX + hipHalf * 0.30, hipY + 4.4 * u,
+          kneeR.x + kneeR0, kneeR.y + 5 * u,
+          footR.x + ankleR0, footR.y - 4 * u,
+          footR.x + ankleR0, footR.y - 1 * u
+        );
+        c.quadraticCurveTo(
+          footR.x, footR.y + 2.4 * u,
+          footR.x - ankleR0, footR.y - 1 * u
+        );
+        c.bezierCurveTo(
+          footR.x - ankleR0, footR.y - 4 * u,
+          kneeR.x - kneeR0, kneeR.y + 5 * u,
+          kneeR.x - kneeR0, kneeR.y
+        );
+        c.bezierCurveTo(
+          kneeR.x - kneeR0 - 0.5 * u, kneeR.y - 3 * u,
+          hipX + 2.4 * u, hipY + 4.6 * u,
           hipX, hipY + 6.0 * u
         );
         c.closePath();
@@ -672,6 +708,17 @@ export class RaveDancer {
         );
         // Girth swells with the pulse and a slow independent swell.
         const girth = 1 + 0.20 * this.tailKick + 0.11 * Math.sin(this.time * 1.6 + 0.6);
+
+        // Bending stiffness: an actual rope resists sharp kinks. Pulling each
+        // inner link toward the midpoint of its neighbours gives it a natural
+        // curved arc instead of a chain of straight sticks.
+        const bend = 0.14 + 0.10 * this.tailKick;
+        for (let i = 1; i < links - 1; i++) {
+          const midX = (chain[i - 1].x + chain[i + 1].x) * 0.5;
+          const midY = (chain[i - 1].y + chain[i + 1].y) * 0.5;
+          chain[i].x += (midX - chain[i].x) * bend;
+          chain[i].y += (midY - chain[i].y) * bend;
+        }
 
         // Distance constraints, root pinned.
         for (let iter = 0; iter < 3; iter++) {
