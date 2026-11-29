@@ -993,30 +993,26 @@ export class RaveDancer {
     ctx.shadowBlur = 9 * u * (0.3 + 0.5 * glow);
     ctx.shadowColor = stringColor;
 
-    // Tiny triangle cups + halter strings, one per breast, no bridge line
-    // between them.
+    // Star pasties, one per breast, no strings, no bridge line.
     for (const sd of [-1, 1]) {
       const sideY = sd < 0 ? bustY_L : bustY_R;
       const cx = shoulder.x + sd * bustHalf * 0.46 + bustSway;
       const cy = sideY + bustDrop * 0.16;
-      const halfW = bustHalf * 0.21;
+      const pr1 = 2.6 * u * (1 + 0.15 * chestDrive);
+      const pr2 = pr1 * 0.45;
       ctx.beginPath();
-      ctx.moveTo(cx - halfW, cy - bustDrop * 0.20);
-      ctx.lineTo(cx + halfW, cy - bustDrop * 0.20);
-      ctx.quadraticCurveTo(cx, cy + bustDrop * 0.26, cx - halfW, cy - bustDrop * 0.20);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 - Math.PI / 2;
+        const rr = k % 2 === 0 ? pr1 : pr2;
+        const vx = cx + Math.cos(a) * rr;
+        const vy = cy + Math.sin(a) * rr;
+        if (k === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
       ctx.closePath();
-      ctx.globalAlpha = 0.34;
+      ctx.globalAlpha = 0.9;
       ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(cx + sd * halfW * 0.2, cy - bustDrop * 0.20);
-      ctx.quadraticCurveTo(
-        neckBase.x + sd * 1.7 * u,
-        neckBase.y + 0.5 * u,
-        neckBase.x,
-        neckBase.y - 0.6 * u
-      );
       ctx.stroke();
     }
 
