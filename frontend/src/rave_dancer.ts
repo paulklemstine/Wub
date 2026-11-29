@@ -664,11 +664,14 @@ export class RaveDancer {
         const rootY = hipY - 4.0 * u;
         const links = 8;
         const seg = 1.7 * u;
+        // Upward tail: initialized standing straight up behind her, with a
+        // strong lift force so it holds vertical instead of draping down.
+        // The spade stays locked upright (see tip rotation below).
         if (this.tailChain.length !== links) {
           this.tailChain = [];
           for (let i = 0; i < links; i++) {
-            const x = rootX + i * seg * 0.8;
-            const y = rootY + i * seg * 0.6;
+            const x = rootX + i * seg * 0.18;
+            const y = rootY - i * seg * 0.95;
             this.tailChain.push({ x, y, px: x, py: y });
           }
         }
@@ -679,10 +682,10 @@ export class RaveDancer {
         chain[0].px = rootX;
         chain[0].py = rootY;
 
-        // Verlet integration: drag, a little sag, and a steady outward drift
-        // so the tail swings clear of her legs instead of hanging inside them.
-        const sag = 0.30 * u;
-        const drift = 1.05 * u;
+        // Verlet integration: strong upward lift so the tail stands up behind
+        // her back, plus a gentle outward push so it clears her silhouette.
+        const lift = -0.85 * u;
+        const drift = 0.35 * u;
         for (let i = 1; i < links; i++) {
           const node = chain[i];
           const vx = (node.x - node.px) * 0.955;
@@ -700,7 +703,7 @@ export class RaveDancer {
           const kick = this.tailKick;
           node.x += vx + drift * (1 - 0.25 * t) + wave
             + kick * Math.sin(i * 1.7) * 1.5 * u * t;
-          node.y += vy + sag * (1 + 0.55 * t)
+          node.y += vy + lift * (1 + 0.25 * t)
             + kick * Math.cos(i * 1.3) * 0.7 * u * t;
         }
         // Reach clamp: the chain can bend and pile up, but never extend past
@@ -805,13 +808,12 @@ export class RaveDancer {
           }
         }
 
-        // Devil spade tip. Built from quadratic curves and then stroked with
-        // its own fill colour so every corner, including the point, is round.
+        // Devil spade tip, locked upright: the spade itself always points up
+        // no matter which way the chain swings.
         const tip = chain[links - 1];
-        const prev = chain[links - 2];
         g.save();
         g.translate(tip.x, tip.y);
-        g.rotate(Math.atan2(tip.y - prev.y, tip.x - prev.x));
+        g.rotate(-Math.PI / 2);
         g.beginPath();
         g.moveTo(-0.6 * u, 0);
         g.quadraticCurveTo(-3.4 * u, -5.0 * u, 1.0 * u, -2.9 * u);
