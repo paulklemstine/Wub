@@ -236,15 +236,24 @@ export class RaveDancer {
     this.lastKick = this.lastKick * 0.82 + kick * 0.18;
     const punch = rising ? Math.min(1, kick * 1.35) : 0;
 
-    // Softer springs + bigger drive = perkier, bouncier breasts.
-    // Each breast has its OWN spring (different stiffness, opposite beat
-    // excitation) so they never move as one plate.
+    // Real spring-mass physics, one system per breast: different mass
+    // (stiffness), different damping, opposite-beat excitation, integrated
+    // in substeps so the soft springs stay stable and overshoot honestly.
+    // They share only the bass/kick drive — never each other's state.
     const chestTarget = 0.26 * env.bass + 1.15 * punch;
     [this.chest, this.chestVel] = spring(this.chest, this.chestVel, chestTarget, 128, 6.8, step);
     const driveL = chestTarget + (this.stepSide > 0 ? 0.22 * this.beatPulse : 0);
     const driveR = chestTarget + (this.stepSide < 0 ? 0.22 * this.beatPulse : 0);
-    [this.breastL, this.breastVelL] = spring(this.breastL, this.breastVelL, driveL, 118, 6.2, step);
-    [this.breastR, this.breastVelR] = spring(this.breastR, this.breastVelR, driveR, 138, 7.4, step);
+    // Kick impulse straight into velocity: the lighter left breast takes a
+    // bigger hit than the heavier right one.
+    this.breastVelL += punch * 2.1 + (this.stepSide > 0 ? this.beatPulse * 1.2 : 0);
+    this.breastVelR += punch * 1.6 + (this.stepSide < 0 ? this.beatPulse * 1.2 : 0);
+    const sub = 3;
+    const h = step / sub;
+    for (let i = 0; i < sub; i++) {
+      [this.breastL, this.breastVelL] = spring(this.breastL, this.breastVelL, driveL, 96, 5.2, h);
+      [this.breastR, this.breastVelR] = spring(this.breastR, this.breastVelR, driveR, 148, 7.8, h);
+    }
     const hipTarget = 0.22 * env.drums + 0.55 * punch;
     [this.hip, this.hipVel] = spring(this.hip, this.hipVel, hipTarget, 190, 10, step);
     const hairTarget = 0.5 * env.bass + 0.25 * env.mix;
@@ -1026,13 +1035,6 @@ export class RaveDancer {
       ctx.stroke();
     }
     ctx.restore();
-
-    // Knee creases only: no seams running up the thighs.
-    for (const knee of [kneeL, kneeR]) {
-      ctx.beginPath();
-      ctx.arc(knee.x, knee.y, 2.1 * u, Math.PI * 0.15, Math.PI * 0.85);
-      ctx.stroke();
-    }
 
     // -- halo (angel only) ---------------------------------------------------
     if (isAngel) {
