@@ -386,9 +386,12 @@ export class RaveDancer {
     const bustHalf = 13.6 * u * (1 + 0.22 * chestDrive);
     // Perky: carried high on the ribcage, and the whole shelf swings on a
     // lag so it trails the hips instead of moving with them.
+    // Each breast gets its own phase so they jiggle out of sync.
     const bustSway = Math.sin(phase * 2 - 0.7) * 1.5 * u * wSway;
     const bustLift = chestDrive * 1.9 * u;
     const bustY = shoulder.y + 8.2 * u - bustLift + Math.sin(phase * 2 - 1.2) * 0.8 * u * wSway;
+    const bustY_L = bustY + Math.sin(phase * 2 - 0.5) * 0.9 * u * (0.3 + chestDrive);
+    const bustY_R = bustY + Math.sin(phase * 2 - 1.1) * 0.9 * u * (0.3 + chestDrive);
     const bustDrop = 6.4 * u * (1 + 0.22 * chestDrive);
     const waist: Pt = {
       x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u + arch * 0.8 * u,
@@ -455,16 +458,16 @@ export class RaveDancer {
         );
         c.bezierCurveTo(
           waist.x - waistHalf * 1.02, waist.y - 3.6 * u,
-          shoulder.x - bustHalf * 0.62 + bustSway, bustY + bustDrop * 0.72,
-          shoulder.x - bustHalf * 0.78 + bustSway, bustY + bustDrop * 0.42
+          shoulder.x - bustHalf * 0.62 + bustSway, bustY_L + bustDrop * 0.72,
+          shoulder.x - bustHalf * 0.78 + bustSway, bustY_L + bustDrop * 0.42
         );
         c.bezierCurveTo(
-          shoulder.x - bustHalf * 1.08 + bustSway, bustY + bustDrop * 0.28,
-          shoulder.x - bustHalf * 1.06 + bustSway, bustY - bustDrop * 0.18,
-          shoulder.x - bustHalf + bustSway, bustY - bustDrop * 0.28
+          shoulder.x - bustHalf * 1.08 + bustSway, bustY_L + bustDrop * 0.28,
+          shoulder.x - bustHalf * 1.06 + bustSway, bustY_L - bustDrop * 0.18,
+          shoulder.x - bustHalf + bustSway, bustY_L - bustDrop * 0.28
         );
         c.bezierCurveTo(
-          shoulder.x - bustHalf * 0.88 + bustSway, bustY - bustDrop * 1.02,
+          shoulder.x - bustHalf * 0.88 + bustSway, bustY_L - bustDrop * 1.02,
           shoulder.x - shHalf * 1.45, shoulder.y + 4.2 * u,
           shoulder.x - shHalf * 0.94, shoulder.y
         );
@@ -477,16 +480,16 @@ export class RaveDancer {
         // underbust tuck -> waist -> hip.
         c.bezierCurveTo(
           shoulder.x + shHalf * 1.45, shoulder.y + 4.2 * u,
-          shoulder.x + bustHalf * 0.88 + bustSway, bustY - bustDrop * 1.02,
-          shoulder.x + bustHalf + bustSway, bustY - bustDrop * 0.28
+          shoulder.x + bustHalf * 0.88 + bustSway, bustY_R - bustDrop * 1.02,
+          shoulder.x + bustHalf + bustSway, bustY_R - bustDrop * 0.28
         );
         c.bezierCurveTo(
-          shoulder.x + bustHalf * 1.06 + bustSway, bustY - bustDrop * 0.18,
-          shoulder.x + bustHalf * 1.08 + bustSway, bustY + bustDrop * 0.28,
-          shoulder.x + bustHalf * 0.78 + bustSway, bustY + bustDrop * 0.42
+          shoulder.x + bustHalf * 1.06 + bustSway, bustY_R - bustDrop * 0.18,
+          shoulder.x + bustHalf * 1.08 + bustSway, bustY_R + bustDrop * 0.28,
+          shoulder.x + bustHalf * 0.78 + bustSway, bustY_R + bustDrop * 0.42
         );
         c.bezierCurveTo(
-          shoulder.x + bustHalf * 0.62 + bustSway, bustY + bustDrop * 0.72,
+          shoulder.x + bustHalf * 0.62 + bustSway, bustY_R + bustDrop * 0.72,
           waist.x + waistHalf * 1.02, waist.y - 3.6 * u,
           waist.x + waistHalf * 1.06, waist.y
         );
@@ -862,9 +865,14 @@ export class RaveDancer {
       ctx.fill();
     }
 
-    // Internal silhouette: pure black inside the neon edge.
+    // Internal silhouette: pure black inside the neon edge. Double-filled
+    // so the bust shelf reads as solid black with no shader bleed.
     ctx.globalAlpha = 1;
     ctx.fillStyle = "#000000";
+    for (const shape of buildShapes(ctx)) {
+      shape();
+      ctx.fill();
+    }
     for (const shape of buildShapes(ctx)) {
       shape();
       ctx.fill();
@@ -890,11 +898,14 @@ export class RaveDancer {
     ctx.rotate(bodyRoll);
     ctx.translate(-hipX, -hipY);
 
-    // -- hints of curves and creases (all inside the silhouette) -------------
-    const crease = `rgba(${backGlow}, ${0.34 + 0.38 * glow})`;
-    ctx.strokeStyle = crease;
-    ctx.lineWidth = 0.42 * u;
+    // -- curves and creases in the SAME neon as the outline -------------------
+    // Same colour, same width, same glow as the outer ring: no dim hints.
+    const innerRing = Math.max(1.1, 0.85 * u);
+    ctx.strokeStyle = rimColor;
+    ctx.lineWidth = innerRing;
     ctx.lineCap = "round";
+    ctx.shadowBlur = 12 * u * (0.35 + 0.65 * glow);
+    ctx.shadowColor = rimColor;
 
     // Collarbones.
     for (const s of [-1, 1]) {
@@ -914,7 +925,6 @@ export class RaveDancer {
     ctx.beginPath();
     ctx.arc(hipX, waist.y + 6.0 * u, 0.85 * u, 0, TAU);
     ctx.stroke();
-    ctx.strokeStyle = `rgba(255, 120, 70, ${0.18 + 0.24 * glow})`;
     // -- body lines -----------------------------------------------------------
     // Cleavage: a soft seam down the middle of the bust, riding the sway.
     ctx.beginPath();
@@ -927,12 +937,13 @@ export class RaveDancer {
     );
     ctx.stroke();
 
-    // Under-bust creases.
+    // Under-bust creases, each following its own breast.
     for (const sd of [-1, 1]) {
+      const sideY = sd < 0 ? bustY_L : bustY_R;
       ctx.beginPath();
       ctx.arc(
         shoulder.x + sd * bustHalf * 0.50 + bustSway,
-        bustY + bustDrop * 0.24,
+        sideY + bustDrop * 0.24,
         bustHalf * 0.52,
         Math.PI * 0.12,
         Math.PI * 0.88
@@ -941,7 +952,6 @@ export class RaveDancer {
     }
 
     // Groin crease: the long diagonal from the hip crest toward the lower belly.
-    ctx.strokeStyle = `rgba(${backGlow}, ${0.20 + 0.26 * glow})`;
     for (const sd of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(hipX + sd * hipHalf * 0.82, hipY - 4.8 * u);
@@ -955,12 +965,13 @@ export class RaveDancer {
     }
 
     // Breast contour: an arc around each lobe so the form reads as volume
-    // rather than a flat shelf, riding the sway and the bounce.
+    // rather than a flat shelf, each riding its own jiggle phase.
     for (const sd of [-1, 1]) {
+      const sideY = sd < 0 ? bustY_L : bustY_R;
       ctx.beginPath();
       ctx.ellipse(
         shoulder.x + sd * bustHalf * 0.47 + bustSway,
-        bustY + bustDrop * 0.08,
+        sideY + bustDrop * 0.08,
         bustHalf * 0.47,
         bustDrop * 0.64,
         sd * -0.14,
@@ -982,8 +993,9 @@ export class RaveDancer {
 
     // Tiny triangle cups + halter strings + under-band.
     for (const sd of [-1, 1]) {
+      const sideY = sd < 0 ? bustY_L : bustY_R;
       const cx = shoulder.x + sd * bustHalf * 0.46 + bustSway;
-      const cy = bustY + bustDrop * 0.16;
+      const cy = sideY + bustDrop * 0.16;
       const halfW = bustHalf * 0.21;
       ctx.beginPath();
       ctx.moveTo(cx - halfW, cy - bustDrop * 0.20);
