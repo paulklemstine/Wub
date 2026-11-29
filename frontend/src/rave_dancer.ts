@@ -393,6 +393,9 @@ export class RaveDancer {
     const bustY_L = bustY + Math.sin(phase * 2 - 0.5) * 0.9 * u * (0.3 + chestDrive);
     const bustY_R = bustY + Math.sin(phase * 2 - 1.1) * 0.9 * u * (0.3 + chestDrive);
     const bustDrop = 6.4 * u * (1 + 0.22 * chestDrive);
+    // Round and full: each breast is its own circle merged into the union,
+    // so the outline wraps a perfect round form.
+    const bustR = 6.6 * u * (1 + 0.20 * chestDrive);
     const waist: Pt = {
       x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u + arch * 0.8 * u,
       y: (hipY + shoulder.y) * 0.5,
@@ -526,6 +529,23 @@ export class RaveDancer {
         );
         c.closePath();
       });
+
+      // Round full breasts: two circles merged into the union so the outline
+      // wraps perfect round forms that jiggle independently.
+      ell(
+        shoulder.x - bustHalf * 0.52 + bustSway,
+        bustY_L,
+        bustR,
+        bustR,
+        0
+      );
+      ell(
+        shoulder.x + bustHalf * 0.52 + bustSway,
+        bustY_R,
+        bustR,
+        bustR,
+        0
+      );
 
       // Neck + arms.
       cap(neckBase, head, 4.6 * u, 4.2 * u);
