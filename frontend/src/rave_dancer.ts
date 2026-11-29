@@ -937,20 +937,6 @@ export class RaveDancer {
     );
     ctx.stroke();
 
-    // Under-bust creases, each following its own breast.
-    for (const sd of [-1, 1]) {
-      const sideY = sd < 0 ? bustY_L : bustY_R;
-      ctx.beginPath();
-      ctx.arc(
-        shoulder.x + sd * bustHalf * 0.50 + bustSway,
-        sideY + bustDrop * 0.24,
-        bustHalf * 0.52,
-        Math.PI * 0.12,
-        Math.PI * 0.88
-      );
-      ctx.stroke();
-    }
-
     // Groin crease: the long diagonal from the hip crest toward the lower belly.
     for (const sd of [-1, 1]) {
       ctx.beginPath();
@@ -960,23 +946,6 @@ export class RaveDancer {
         hipY - 0.2 * u,
         hipX + sd * 1.7 * u,
         hipY + 4.4 * u
-      );
-      ctx.stroke();
-    }
-
-    // Breast contour: an arc around each lobe so the form reads as volume
-    // rather than a flat shelf, each riding its own jiggle phase.
-    for (const sd of [-1, 1]) {
-      const sideY = sd < 0 ? bustY_L : bustY_R;
-      ctx.beginPath();
-      ctx.ellipse(
-        shoulder.x + sd * bustHalf * 0.47 + bustSway,
-        sideY + bustDrop * 0.08,
-        bustHalf * 0.47,
-        bustDrop * 0.64,
-        sd * -0.14,
-        Math.PI * 0.12,
-        Math.PI * 1.12
       );
       ctx.stroke();
     }
