@@ -166,10 +166,6 @@ export class RaveDancer {
   // 0 step-touch, 1 twerk, 2 body roll, 3 hip circle, 4 hair flip.
   private moveW: number[] = MOVES.map((_, i) => (i === 0 ? 1 : 0));
 
-  // Rear-view blend: she turns around and shows her buttocks during the
-  // twerk-heavy passages, then turns back. 0 = front, 1 = back.
-  private rearW = 0;
-
   private glow = 0;
   private lastKick = 0;
   private lastDt = 1 / 60;
@@ -249,11 +245,6 @@ export class RaveDancer {
     const driveR = chestTarget + (this.stepSide < 0 ? 0.22 * this.beatPulse : 0);
     [this.breastL, this.breastVelL] = spring(this.breastL, this.breastVelL, driveL, 118, 6.2, step);
     [this.breastR, this.breastVelR] = spring(this.breastR, this.breastVelR, driveR, 138, 7.4, step);
-    // Turn her around for the twerk passages: rear view fades in with the
-    // twerk weight and out again after.
-    const wTwerkNow = this.moveW.reduce((acc, w, i) => acc + w * MOVES[i].twerk, 0);
-    const rearTarget = wTwerkNow > 0.45 ? 1 : 0;
-    this.rearW += (rearTarget - this.rearW) * Math.min(1, step * 1.6);
     const hipTarget = 0.22 * env.drums + 0.55 * punch;
     [this.hip, this.hipVel] = spring(this.hip, this.hipVel, hipTarget, 190, 10, step);
     const hairTarget = 0.5 * env.bass + 0.25 * env.mix;
@@ -398,17 +389,10 @@ export class RaveDancer {
     const chestDrive = clamp(this.chest, 0, 1.6);
     const driveL = clamp(this.breastL, 0, 1.8);
     const driveR = clamp(this.breastR, 0, 1.8);
-    const rearW = clamp(this.rearW, 0, 1);
-    const frontW = 1 - rearW;
-
-    // Full, high bust: the outline itself swells out to a wide apex, tucks
-    // hard underneath, then releases into the waist so the breasts read as
-    // volume in the contour line. Exaggerated on purpose. The shelf flattens
-    // as she turns around (no bust outline from behind).
-    const hipHalf = (9.9 * u * (1 + 0.05 * this.hip + twerk * 0.04)) * (1 + 0.10 * rearW);
+    const hipHalf = 9.9 * u * (1 + 0.05 * this.hip + twerk * 0.04);
     const waistHalf = 2.45 * u;
     const shHalf = 5.9 * u;
-    const bustHalf = 13.6 * u * (1 + 0.22 * chestDrive) * (1 - 0.80 * rearW);
+    const bustHalf = 13.6 * u * (1 + 0.22 * chestDrive);
     // Perky: carried high on the ribcage, and the whole shelf swings on a
     // lag so it trails the hips instead of moving with them.
     // Each breast rides its OWN spring, so they jiggle out of sync.
@@ -420,14 +404,9 @@ export class RaveDancer {
     const bustDrop = 6.4 * u * (1 + 0.22 * chestDrive);
     // Round and full: each breast is its own circle merged into the union,
     // so the outline wraps a perfect round form. Radius follows its own
-    // spring; both shrink away as she turns around.
-    const bustR_L = 6.6 * u * (1 + 0.20 * driveL) * frontW;
-    const bustR_R = 6.6 * u * (1 + 0.20 * driveR) * frontW;
-    // Round full buttocks: two circles merged into the union, swelling with
-    // the twerk as she turns around to show them off.
-    const gluteR = (4.2 + 2.8 * rearW) * u * (1 + 0.14 * twerk + 0.05 * this.hip);
-    const gluteY = hipY + (7.4 - 1.4 * rearW) * u - twerk * 0.9 * u;
-    const gluteSpread = 5.6 * u;
+    // spring.
+    const bustR_L = 6.6 * u * (1 + 0.20 * driveL);
+    const bustR_R = 6.6 * u * (1 + 0.20 * driveR);
     const waist: Pt = {
       x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u + arch * 0.8 * u,
       y: (hipY + shoulder.y) * 0.5,
@@ -563,8 +542,7 @@ export class RaveDancer {
       });
 
       // Round full breasts: two circles merged into the union so the outline
-      // wraps perfect round forms that jiggle independently. They shrink
-      // away as she turns around.
+      // wraps perfect round forms that jiggle independently.
       ell(
         shoulder.x - bustHalf * 0.52 + bustSway,
         bustY_L,
@@ -577,23 +555,6 @@ export class RaveDancer {
         bustY_R,
         bustR_R,
         bustR_R,
-        0
-      );
-
-      // Round full buttocks: two circles merged into the union, swelling as
-      // she turns around to show them off.
-      ell(
-        hipX - gluteSpread,
-        gluteY,
-        gluteR,
-        gluteR,
-        0
-      );
-      ell(
-        hipX + gluteSpread,
-        gluteY,
-        gluteR,
-        gluteR,
         0
       );
 
@@ -999,8 +960,6 @@ export class RaveDancer {
     ctx.stroke();
     // -- body lines -----------------------------------------------------------
     // Cleavage: a soft seam down the middle of the bust, riding the sway.
-    // Front view only: it fades out as she turns around.
-    ctx.globalAlpha = frontW;
     ctx.beginPath();
     ctx.moveTo(shoulder.x, bustY - bustDrop * 1.04);
     ctx.quadraticCurveTo(
@@ -1010,10 +969,8 @@ export class RaveDancer {
       bustY + bustDrop * 0.84
     );
     ctx.stroke();
-    ctx.globalAlpha = 1;
 
-    // Groin crease: front view only, fades as she turns around.
-    ctx.globalAlpha = frontW;
+    // Groin crease: the long diagonal from the hip crest toward the lower belly.
     for (const sd of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(hipX + sd * hipHalf * 0.82, hipY - 4.8 * u);
@@ -1025,44 +982,6 @@ export class RaveDancer {
       );
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
-
-    // Bare back: spine hollow + shoulder blades, fading in as she turns.
-    ctx.globalAlpha = rearW;
-    ctx.beginPath();
-    ctx.moveTo(hipX, hipY - 2.4 * u);
-    ctx.bezierCurveTo(
-      hipX - arch * 1.4 * u, hipY - 8 * u,
-      waist.x - arch * 2.2 * u, waist.y + 2 * u,
-      neckBase.x, neckBase.y + 1.2 * u
-    );
-    ctx.stroke();
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(
-        shoulder.x + s * 3.6 * u,
-        shoulder.y + 3.0 * u,
-        3.6 * u,
-        Math.PI * 0.92,
-        Math.PI * 1.5
-      );
-      ctx.stroke();
-    }
-    // Under-glute folds: the curves that read as bare buttocks, strongest
-    // from behind.
-    ctx.globalAlpha = 0.35 + 0.65 * rearW;
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(
-        hipX + s * gluteSpread,
-        gluteY + gluteR * 0.34,
-        gluteR * 0.82,
-        Math.PI * 0.16,
-        Math.PI * 0.80
-      );
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
 
     // -- mini string bikini ---------------------------------------------------
     const stringColor = isAngel ? "rgba(236, 252, 255, 0.96)" : "rgba(255, 214, 122, 0.96)";
@@ -1075,8 +994,7 @@ export class RaveDancer {
     ctx.shadowColor = stringColor;
 
     // Tiny triangle cups + halter strings, one per breast, no bridge line
-    // between them. Front view only: they fade out as she turns around.
-    const topAlpha = frontW;
+    // between them.
     for (const sd of [-1, 1]) {
       const sideY = sd < 0 ? bustY_L : bustY_R;
       const cx = shoulder.x + sd * bustHalf * 0.46 + bustSway;
@@ -1087,9 +1005,9 @@ export class RaveDancer {
       ctx.lineTo(cx + halfW, cy - bustDrop * 0.20);
       ctx.quadraticCurveTo(cx, cy + bustDrop * 0.26, cx - halfW, cy - bustDrop * 0.20);
       ctx.closePath();
-      ctx.globalAlpha = 0.34 * topAlpha;
+      ctx.globalAlpha = 0.34;
       ctx.fill();
-      ctx.globalAlpha = topAlpha;
+      ctx.globalAlpha = 1;
       ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(cx + sd * halfW * 0.2, cy - bustDrop * 0.20);
@@ -1101,7 +1019,6 @@ export class RaveDancer {
       );
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
 
     // Slingshot bottoms + hip strings.
     ctx.beginPath();
@@ -1155,8 +1072,7 @@ export class RaveDancer {
     }
 
     // -- her face: the creature's own eyes and mouth, blown up ---------------
-    // Front view only: it fades as she turns her back to the viewer.
-    if (this.faceCanvas && frontW > 0.02) {
+    if (this.faceCanvas) {
       const src = this.faceCanvas;
       const a = this.faceAnchor;
       const fx = a.x * src.width;
@@ -1171,7 +1087,6 @@ export class RaveDancer {
       ctx.rotate(headTilt * 0.5);
       ctx.scale(k, k);
       ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = frontW;
       ctx.drawImage(src, -fx, -fy);
       ctx.restore();
     }
