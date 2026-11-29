@@ -362,27 +362,28 @@ export class RaveDancer {
     const armLift = 3.5 * u * (0.3 + 0.7 * clamp(glow, 0, 1));
     const armSwing = wArm * (0.6 + 0.4 * pump);
     const handL: Pt = {
-      x: shoulder.x - (21.5 + 2 * wArm) * u,
+      x: shoulder.x - (26.5 + 2 * wArm) * u,
       y: shoulder.y + (10 - 9 * armSwing) * u - armLift * 0.4 - accent * 3.5 * u,
     };
     const handR: Pt = {
-      x: shoulder.x + (21.5 + 2 * wArm) * u,
+      x: shoulder.x + (26.5 + 2 * wArm) * u,
       y: shoulder.y + (10 - 9 * wArm * (1.2 - 0.4 * pump)) * u - armLift * 0.4 - accent * 3.5 * u,
     };
-    const shL: Pt = { x: shoulder.x - 7.4 * u, y: shoulder.y + 1.4 * u };
-    const shR: Pt = { x: shoulder.x + 7.4 * u, y: shoulder.y + 1.4 * u };
+    const shL: Pt = { x: shoulder.x - 8.8 * u, y: shoulder.y + 1.4 * u };
+    const shR: Pt = { x: shoulder.x + 8.8 * u, y: shoulder.y + 1.4 * u };
     const elbowL = ik2(shL.x, shL.y, handL.x, handL.y, upperArm, foreArm, -1);
     const elbowR = ik2(shR.x, shR.y, handR.x, handR.y, upperArm, foreArm, 1);
 
     // Small, high, perky breasts: less mass, more lift and more overshoot.
     const chestDrive = clamp(this.chest, 0, 1.6);
 
-    // Full frontal: one continuous hourglass, bust carved into the same edge so
-    // there are no glued-on lumps. Exaggerated on purpose.
+    // Full, high bust: the outline itself swells out to a wide apex, tucks
+    // hard underneath, then releases into the waist so the breasts read as
+    // volume in the contour line. Exaggerated on purpose.
     const hipHalf = 9.9 * u * (1 + 0.05 * this.hip + twerk * 0.04);
     const waistHalf = 2.45 * u;
     const shHalf = 5.9 * u;
-    const bustHalf = 11.2 * u * (1 + 0.22 * chestDrive);
+    const bustHalf = 13.6 * u * (1 + 0.22 * chestDrive);
     // Perky: carried high on the ribcage, and the whole shelf swings on a
     // lag so it trails the hips instead of moving with them.
     const bustSway = Math.sin(phase * 2 - 0.7) * 1.5 * u * wSway;
@@ -444,20 +445,27 @@ export class RaveDancer {
           hipX - hipHalf, hipY - 1.2 * u
         );
 
-        // Left torso: hip -> waist -> bust -> underarm -> shoulder.
+        // Left torso: hip -> waist -> underbust tuck -> bust apex ->
+        // upper bust -> deep armpit tuck -> shoulder. The tuck-then-flare is
+        // what makes the breasts pop in the outline.
         c.bezierCurveTo(
           hipX - hipHalf * 0.98, hipY - 4.6 * u,
           waist.x - waistHalf * 1.95, waist.y + 5.2 * u,
           waist.x - waistHalf * 1.06, waist.y
         );
         c.bezierCurveTo(
-          waist.x - waistHalf * 1.04, waist.y - 4.2 * u,
-          shoulder.x - bustHalf * 0.90 + bustSway, bustY + bustDrop * 0.66,
-          shoulder.x - bustHalf + bustSway, bustY
+          waist.x - waistHalf * 1.02, waist.y - 3.6 * u,
+          shoulder.x - bustHalf * 0.62 + bustSway, bustY + bustDrop * 0.72,
+          shoulder.x - bustHalf * 0.78 + bustSway, bustY + bustDrop * 0.42
         );
         c.bezierCurveTo(
-          shoulder.x - bustHalf * 0.97 + bustSway, bustY - bustDrop * 0.90,
-          shoulder.x - shHalf * 1.28, shoulder.y + 3.6 * u,
+          shoulder.x - bustHalf * 1.08 + bustSway, bustY + bustDrop * 0.28,
+          shoulder.x - bustHalf * 1.06 + bustSway, bustY - bustDrop * 0.18,
+          shoulder.x - bustHalf + bustSway, bustY - bustDrop * 0.28
+        );
+        c.bezierCurveTo(
+          shoulder.x - bustHalf * 0.88 + bustSway, bustY - bustDrop * 1.02,
+          shoulder.x - shHalf * 1.45, shoulder.y + 4.2 * u,
           shoulder.x - shHalf * 0.94, shoulder.y
         );
         c.quadraticCurveTo(
@@ -465,15 +473,21 @@ export class RaveDancer {
           shoulder.x + shHalf * 0.94, shoulder.y
         );
 
-        // Right torso mirror.
+        // Right torso mirror: shoulder -> deep armpit tuck -> bust apex ->
+        // underbust tuck -> waist -> hip.
         c.bezierCurveTo(
-          shoulder.x + shHalf * 1.28, shoulder.y + 3.6 * u,
-          shoulder.x + bustHalf * 0.97 + bustSway, bustY - bustDrop * 0.90,
-          shoulder.x + bustHalf + bustSway, bustY
+          shoulder.x + shHalf * 1.45, shoulder.y + 4.2 * u,
+          shoulder.x + bustHalf * 0.88 + bustSway, bustY - bustDrop * 1.02,
+          shoulder.x + bustHalf + bustSway, bustY - bustDrop * 0.28
         );
         c.bezierCurveTo(
-          shoulder.x + bustHalf * 0.90 + bustSway, bustY + bustDrop * 0.66,
-          waist.x + waistHalf * 1.04, waist.y - 4.2 * u,
+          shoulder.x + bustHalf * 1.06 + bustSway, bustY - bustDrop * 0.18,
+          shoulder.x + bustHalf * 1.08 + bustSway, bustY + bustDrop * 0.28,
+          shoulder.x + bustHalf * 0.78 + bustSway, bustY + bustDrop * 0.42
+        );
+        c.bezierCurveTo(
+          shoulder.x + bustHalf * 0.62 + bustSway, bustY + bustDrop * 0.72,
+          waist.x + waistHalf * 1.02, waist.y - 3.6 * u,
           waist.x + waistHalf * 1.06, waist.y
         );
         c.bezierCurveTo(
