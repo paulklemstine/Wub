@@ -940,33 +940,21 @@ export class RaveDancer {
     ctx.shadowBlur = 12 * u * (0.35 + 0.65 * glow);
     ctx.shadowColor = rimColor;
 
-    // Collarbones.
-    for (const s of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(
-        shoulder.x + s * 4.6 * u,
-        shoulder.y + 2.4 * u,
-        3.8 * u,
-        Math.PI * 1.10,
-        Math.PI * 1.62
-      );
-      ctx.stroke();
-    }
-
-
     // Navel.
     ctx.beginPath();
     ctx.arc(hipX, waist.y + 6.0 * u, 0.85 * u, 0, TAU);
     ctx.stroke();
     // -- body lines -----------------------------------------------------------
-    // Cleavage: a soft seam down the middle of the bust, riding the sway.
+    // Cleavage: a short cleft nestled in the valley between the two round
+    // breasts, from where they part at the top to where they meet the
+    // ribcage below. Rides the sway with the bust.
     ctx.beginPath();
-    ctx.moveTo(shoulder.x, bustY - bustDrop * 1.04);
+    ctx.moveTo(shoulder.x + bustSway * 0.8, bustY - bustR_L * 0.45);
     ctx.quadraticCurveTo(
-      shoulder.x + bustSway * 0.6 + Math.sin(phase * 2) * 0.4 * u,
-      bustY + bustDrop * 0.10,
-      shoulder.x,
-      bustY + bustDrop * 0.84
+      shoulder.x + bustSway + Math.sin(phase * 2) * 0.3 * u,
+      bustY + bustDrop * 0.18,
+      shoulder.x + bustSway * 0.6,
+      bustY + bustDrop * 0.52
     );
     ctx.stroke();
 
