@@ -144,6 +144,7 @@ export class RaveDancer3D {
 
   private model: THREE.Group | null = null;
   private modelId = "";
+  private loadToken = 0;
   // Bind-pose snapshot: the groove applies relative offsets, never absolute
   // mocap quaternions, so it cannot fold a rig it was not authored for.
   private bindPose = new Map<string, { p: THREE.Vector3; q: THREE.Quaternion }>();
@@ -157,6 +158,11 @@ export class RaveDancer3D {
   private beatPulse = 0;
   private lastKick = 0;
   private glow = 0;
+  // Breast jiggle: underdamped vertical springs pumped by each kick.
+  private jiggle = 0;
+  private jiggleV = 0;
+  private pastyJ = 0;
+  private pastyV = 0;
 
   private propGroup: THREE.Group | null = null;
   private facePlane: THREE.Mesh | null = null;
@@ -281,7 +287,22 @@ export class RaveDancer3D {
       this.model = null;
     }
     this.bindPose.clear();
-    this.propGroup = null;
+    // Remove the previous model's props from the scene (stars, bikini,
+    // tail, face...). Dropping the reference without removing leaks a full
+    // extra set of clothes into the scene on every model switch.
+    if (this.propGroup) {
+      if (this.propGroup.parent) this.propGroup.parent.remove(this.propGroup);
+      this.propGroup.traverse((o: THREE.Object3D) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh) {
+          if (mesh.geometry) mesh.geometry.dispose();
+          const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+          if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+          else if (mat) mat.dispose();
+        }
+      });
+      this.propGroup = null;
+    }
     this.facePlane = null;
     this.faceTexture = null;
     this.tailSegs = [];
@@ -289,8 +310,11 @@ export class RaveDancer3D {
     this.wingR = null;
     this.halo = null;
     this.ready = false;
+    // Ignore stale resolutions if the user picked another model meanwhile.
+    const token = ++this.loadToken;
     try {
       const { scene: group } = await this.loadBundle(this.resolveUrl(def.file));
+      if (token !== this.loadToken) return false;
       this.model = group;
       this.modelId = def.id;
       this.scene.add(group);
@@ -319,7 +343,7 @@ export class RaveDancer3D {
           // Bold neon core: opaque, uniform 10% inflation about each part.
           { scale: 1.10, opacity: 1.0, additive: false },
           // Soft outer glow: additive so it reads as neon over bright scenes.
-          { scale: 1.24, opacity: 0.35, additive: true },
+          { scale: 1.24, opacity: 0.5, additive: true },
         ]) {
           const hull = new THREE.SkinnedMesh(mesh.geometry, new THREE.MeshBasicMaterial({
             color: this.rimColor.clone(),
@@ -558,6 +582,22 @@ export class RaveDancer3D {
     this.poseBone("footR", 0.06 * A * stepR, 0, 0);
   }
 
+  /**
+   * Bounce a bone vertically off its bind position (chest jiggle). dyWorld is
+   * in world units; rigs authored in centimeters carry ~100x ancestor scale,
+   * so the offset is converted into the bone's local units.
+   */
+  private bounceBone(slot: string, dyWorld: number): void {
+    const b = this.bones.get(slot);
+    const bind = this.bindPose.get(slot);
+    if (!b || !bind) return;
+    b.position.copy(bind.p);
+    const ws = new THREE.Vector3();
+    b.getWorldScale(ws);
+    const s = ws.y !== 0 ? Math.abs(ws.y) : 1;
+    b.position.y += dyWorld / s;
+  }
+
   public update(env: RaveDancerEnv, dt: number): void {
     if (!this.renderer || !this.scene || !this.camera || !this.model || !this.propGroup) return;
     const step = Math.min(0.08, Math.max(0.001, dt));
@@ -572,10 +612,25 @@ export class RaveDancer3D {
     const glowTarget = 0.25 + 0.75 * env.mix;
     this.glow += (glowTarget - this.glow) * Math.min(1, step * 6);
 
+    // Breast jiggle: each kick pumps two underdamped vertical springs —
+    // a slow heavy one on the chest bone, a quicker one on the pasties.
+    if (rising) {
+      this.jiggleV += 2.6;
+      this.pastyV += 3.4;
+    }
+    this.jiggleV += (-140 * this.jiggle - 9 * this.jiggleV) * step;
+    this.jiggle += this.jiggleV * step;
+    this.pastyV += (-180 * this.pastyJ - 7 * this.pastyV) * step;
+    this.pastyJ += this.pastyV * step;
+    this.jiggle = Math.max(-0.3, Math.min(0.3, this.jiggle));
+    this.pastyJ = Math.max(-0.3, Math.min(0.3, this.pastyJ));
+
     // Procedural groove: relative offsets on the bind pose (never folds).
     this.applyGroove(env, bpm);
 
     const h = this.modelHeight;
+    // Chest lags the bounce on its spring so the bust jiggles.
+    this.bounceBone("chest", this.jiggle * 0.05 * h);
     const bounce = Math.sin(this.time * (bpm / 60) * Math.PI * 2) * 0.035 * h * (0.4 + 0.6 * env.drums);
     this.model.position.y = this.baseY + bounce + this.beatPulse * 0.02 * h;
     this.model.position.x = Math.sin(this.time * (bpm / 60) * Math.PI) * 0.03 * h;
@@ -621,6 +676,10 @@ export class RaveDancer3D {
       else if (child.name === "bottomsBand") place(child, hips, 0, 0.015, 0.15);
       else if (child.name === "stockingL") place(child, "upperlegL", 0, -0.22, 0.10);
       else if (child.name === "stockingR") place(child, "upperlegR", 0, -0.22, 0.10);
+      // Pasties ride the jiggle spring with extra lag so the bust bounces.
+      if (child.name === "pastieL" || child.name === "pastieR") {
+        child.position.y += this.pastyJ * 0.04 * h;
+      }
     }
     if (this.variant === "devil") {
       const tailRoot = this.propGroup.getObjectByName("tailRoot");
