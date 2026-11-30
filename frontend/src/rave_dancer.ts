@@ -75,6 +75,9 @@ const MOVES: DanceMove[] = [
   { sway: 0.40, twerk: 0.20, roll: 0.50, arm: 1.50, arch: 0.35, leg: 0.90, split: 0.40, crouch: 0.55 }, // deep lunge
   { sway: 0.55, twerk: 0.35, roll: 0.95, arm: 1.55, arch: 1.20, leg: 0.55, split: 0.25, crouch: 0.15 }, // attitude
   { sway: 0.45, twerk: 0.55, roll: 0.75, arm: 1.25, arch: 0.90, leg: 0.85, split: 0.35, crouch: 0.45 }, // bow pose
+  { sway: 0.30, twerk: 0.15, roll: 0.60, arm: 1.45, arch: 0.70, leg: 1.10, split: 0.60, crouch: 0.10 }, // fan kick
+  { sway: 0.65, twerk: 0.40, roll: 0.70, arm: 1.05, arch: 0.50, leg: 0.95, split: 0.85, crouch: 0.25 }, // scissor
+  { sway: 0.25, twerk: 0.30, roll: 0.55, arm: 1.60, arch: 0.75, leg: 1.20, split: 0.30, crouch: 0.00 }, // snap kick
 ];
 
 const clamp = (v: number, lo: number, hi: number): number =>
@@ -354,29 +357,29 @@ export class RaveDancer {
     const raiseKick = Math.max(0, wLeg);
     const raiseL = side > 0 ? raiseKick : 0;
     const raiseR = side < 0 ? raiseKick : 0;
-    const stance = 11 + 10 * wSplit;
+    const stance = 14 + 12 * wSplit;
     const splitLift = wSplit * 7 * u;
-    const kickLiftL = raiseL * 26 * u * (0.85 + 0.15 * Math.sin(phase * 2));
-    const kickLiftR = raiseR * 26 * u * (0.85 + 0.15 * Math.sin(phase * 2 + 1));
+    const kickLiftL = raiseL * 30 * u * (0.85 + 0.15 * Math.sin(phase * 2));
+    const kickLiftR = raiseR * 30 * u * (0.85 + 0.15 * Math.sin(phase * 2 + 1));
     const footL: Pt = {
-      x: hipX - (stance + raiseL * 15) * u + sway * 2.0 * u,
+      x: hipX - (stance + raiseL * 20) * u + sway * 2.0 * u,
       y: hipLineY + 38 * u - liftL - kickLiftL - splitLift,
     };
     const footR: Pt = {
-      x: hipX + (stance + raiseR * 15) * u + sway * 2.0 * u,
+      x: hipX + (stance + raiseR * 20) * u + sway * 2.0 * u,
       y: hipLineY + 38 * u - liftR - kickLiftR - splitLift,
     };
     const rawKneeL = ik2(hipL.x, hipL.y, footL.x, footL.y, thigh, shin, -1);
     const rawKneeR = ik2(hipR.x, hipR.y, footR.x, footR.y, thigh, shin, 1);
-    // Thighs stay planted: pull each knee toward its neutral stance so the
-    // leg never swings above the knee. All the dance stays in the shins.
+    // Thighs stay graceful, never collapsing inward: knees keep most of
+    // their IK spread so the lower body stays wide while she dances.
     const kneeL = {
-      x: rawKneeL.x + (hipL.x - rawKneeL.x) * 0.72,
-      y: rawKneeL.y + (hipY + thigh * 0.94 - rawKneeL.y) * 0.72,
+      x: rawKneeL.x + (hipL.x - rawKneeL.x) * 0.35,
+      y: rawKneeL.y + (hipY + thigh * 0.94 - rawKneeL.y) * 0.35,
     };
     const kneeR = {
-      x: rawKneeR.x + (hipR.x - rawKneeR.x) * 0.72,
-      y: rawKneeR.y + (hipY + thigh * 0.94 - rawKneeR.y) * 0.72,
+      x: rawKneeR.x + (hipR.x - rawKneeR.x) * 0.35,
+      y: rawKneeR.y + (hipY + thigh * 0.94 - rawKneeR.y) * 0.35,
     };
 
     const shoulder: Pt = {
