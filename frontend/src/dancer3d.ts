@@ -106,8 +106,58 @@ function allBones(root: THREE.Object3D): THREE.Bone[] {
   return out;
 }
 
-// Outline hulls scale about each mesh's own bounding-box center (uniform
-// rim everywhere), never touching vertex data.
+// Outline hulls bake a normal-offset copy of each mesh's geometry once at
+// load (CPU-side, in geometry units). The inflated clone skips the mesh's
+// own transform untouched, so the rim is uniform and pose-correct no matter
+// how the rig is authored (centimeter rigs, origin-based meshes, ...).
+// (Object-space scaling was tried: it zooms the skinned offsets instead of
+// inflating the surface, throwing displaced shells across the scene.)
+function inflatedGeo(
+  geo: THREE.BufferGeometry,
+  mesh: THREE.Object3D,
+  worldAmount: number
+): THREE.BufferGeometry | null {
+  const p = geo.attributes.position as THREE.BufferAttribute | undefined;
+  const n = geo.attributes.normal as THREE.BufferAttribute | undefined;
+  if (!p || !n || p.count !== n.count) return null;
+  const ws = new THREE.Vector3();
+  mesh.getWorldScale(ws);
+  const s = Math.max(Math.abs(ws.x), Math.abs(ws.y), Math.abs(ws.z), 1e-6);
+  const amount = worldAmount / s;
+  const g = geo.clone();
+  const gp = g.attributes.position as THREE.BufferAttribute;
+  const gn = g.attributes.normal as THREE.BufferAttribute;
+  // Weld-averaged normals: low-poly parts often carry split vertices with
+  // diverging normals at seams and hard edges; displacing along those raw
+  // normals tears the shell into spikes. Averaging by position first keeps
+  // the inflated shell smooth.
+  const keyOf = (i: number): string =>
+    gp.getX(i).toFixed(4) + "," + gp.getY(i).toFixed(4) + "," + gp.getZ(i).toFixed(4);
+  const acc = new Map<string, [number, number, number, number]>();
+  for (let i = 0; i < gp.count; i++) {
+    const k = keyOf(i);
+    let a = acc.get(k);
+    if (!a) { a = [0, 0, 0, 0]; acc.set(k, a); }
+    a[0] += gn.getX(i); a[1] += gn.getY(i); a[2] += gn.getZ(i); a[3] += 1;
+  }
+  const nx = new THREE.Vector3();
+  for (let i = 0; i < gp.count; i++) {
+    const a = acc.get(keyOf(i))!;
+    nx.set(a[0] / a[3], a[1] / a[3], a[2] / a[3]);
+    if (nx.lengthSq() < 1e-12) nx.set(gn.getX(i), gn.getY(i), gn.getZ(i));
+    nx.normalize();
+    gp.setXYZ(
+      i,
+      gp.getX(i) + nx.x * amount,
+      gp.getY(i) + nx.y * amount,
+      gp.getZ(i) + nx.z * amount
+    );
+  }
+  gp.needsUpdate = true;
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  return g;
+}
 
 function starShape(outer: number, inner: number): THREE.Shape {  const shape = new THREE.Shape();
   for (let k = 0; k < 10; k++) {
@@ -335,17 +385,18 @@ export class RaveDancer3D {
         mesh.frustumCulled = false;
         mesh.renderOrder = 1;
         const parent = mesh.parent || group;
-        mesh.geometry.computeBoundingBox();
-        const geoCenter = mesh.geometry.boundingBox
-          ? mesh.geometry.boundingBox.getCenter(new THREE.Vector3())
-          : new THREE.Vector3();
         for (const pass of [
-          // Bold neon core: opaque, uniform 10% inflation about each part.
-          { scale: 1.10, opacity: 1.0, additive: false },
-          // Soft outer glow: additive so it reads as neon over bright scenes.
-          { scale: 1.24, opacity: 0.5, additive: true },
+          // Bold neon core: opaque, uniform normal-offset shell.
+          { rim: 0.06, opacity: 1.0, additive: false },
+          // Hot outer halo: additive so it blooms over bright scenes.
+          { rim: 0.15, opacity: 0.7, additive: true },
         ]) {
-          const hull = new THREE.SkinnedMesh(mesh.geometry, new THREE.MeshBasicMaterial({
+          const hullGeo = inflatedGeo(mesh.geometry, mesh, pass.rim);
+          if (!hullGeo) continue;
+          const hullGeos = (group.userData.hullGeos as THREE.BufferGeometry[] | undefined) || [];
+          group.userData.hullGeos = hullGeos;
+          hullGeos.push(hullGeo);
+          const hull = new THREE.SkinnedMesh(hullGeo, new THREE.MeshBasicMaterial({
             color: this.rimColor.clone(),
             side: THREE.BackSide,
             transparent: pass.additive,
@@ -357,14 +408,11 @@ export class RaveDancer3D {
           hull.bindMode = mesh.bindMode;
           hull.bindMatrix.copy(mesh.bindMatrix);
           hull.bindMatrixInverse.copy(mesh.bindMatrixInverse);
+          // Same local transform as the source mesh: the baked-in normal
+          // offset is the whole rim, so no pivot math is needed (or wanted).
+          hull.position.copy(mesh.position);
           hull.quaternion.copy(mesh.quaternion);
-          hull.scale.copy(mesh.scale).multiplyScalar(pass.scale);
-          // Scale about the part's own center so the rim is uniform.
-          // (scale first, then rotate: world offset = R * S * v.)
-          const centerOff = geoCenter.clone().multiplyScalar(1 - pass.scale);
-          centerOff.multiply(mesh.scale);
-          centerOff.applyQuaternion(mesh.quaternion);
-          hull.position.copy(mesh.position).add(centerOff);
+          hull.scale.copy(mesh.scale);
           hull.frustumCulled = false;
           hull.renderOrder = 2;
           parent.add(hull);
@@ -372,7 +420,13 @@ export class RaveDancer3D {
       }
 
       this.bones = this.findBones(group);
-      const bbox = new THREE.Box3().setFromObject(group);
+      // Frame the camera on the BODY (before hulls inflate the bounds).
+      const bbox = new THREE.Box3();
+      for (const mesh of meshes) {
+        mesh.updateWorldMatrix(true, false);
+        mesh.geometry.computeBoundingBox();
+        bbox.expandByObject(mesh);
+      }
       const center = bbox.getCenter(new THREE.Vector3());
       const size = bbox.getSize(new THREE.Vector3());
       this.modelHeight = Math.max(0.5, size.y);
@@ -423,26 +477,6 @@ export class RaveDancer3D {
       const star = new THREE.Mesh(new THREE.ShapeGeometry(starShape(0.030 * h, 0.014 * h)), gold);
       star.name = `pastie${sd < 0 ? "L" : "R"}`;
       props.add(star);
-    }
-    const bikiniMat = new THREE.MeshBasicMaterial({ color: "#ff2d78", side: THREE.DoubleSide });
-    const tri = new THREE.Shape();
-    tri.moveTo(-0.058 * h, 0);
-    tri.lineTo(0.058 * h, 0);
-    tri.lineTo(0, -0.095 * h);
-    tri.closePath();
-    const bottoms = new THREE.Mesh(new THREE.ShapeGeometry(tri), bikiniMat);
-    bottoms.name = "bottoms";
-    props.add(bottoms);
-    const band = new THREE.Mesh(new THREE.PlaneGeometry(0.125 * h, 0.022 * h), bikiniMat);
-    band.name = "bottomsBand";
-    props.add(band);
-    // Thigh-high stocking tops: dark-red garter bands riding each thigh.
-    const stockingMat = new THREE.MeshBasicMaterial({ color: "#7a0e2b", side: THREE.DoubleSide });
-    const stockingGeo = new THREE.RingGeometry(0.040 * h, 0.053 * h, 24);
-    for (const sd of [-1, 1]) {
-      const ring = new THREE.Mesh(stockingGeo, stockingMat);
-      ring.name = sd < 0 ? "stockingL" : "stockingR";
-      props.add(ring);
     }
 
     if (this.variant === "devil") {
@@ -537,13 +571,16 @@ export class RaveDancer3D {
     const move = Math.floor((t * beatHz) / 8) % 8;
 
     // Torso groove: hips lead, spine/chest counter-sway with phase lag.
-    const hipCircle = move === 5 ? 1.6 : 1.0;
-    this.poseBone("hips", 0.07 * A * Math.sin(w * t), 0.15 * A * sw * hipCircle, 0.11 * A * swQ * hipCircle);
-    const roll = move === 6 ? 1.8 : 1.0;
-    this.poseBone("spine", roll * 0.06 * A * Math.sin(w * t + 0.6), -0.10 * A * sw, -0.07 * A * swQ);
-    this.poseBone("chest", roll * 0.07 * A * Math.sin(w * t + 1.2), -0.08 * A * Math.sin(half + 0.6), 0.06 * A * sw);
-    this.poseBone("neck", 0.05 * A * Math.sin(w * t * 2), 0.09 * A * Math.sin(half * 0.5 + 1), 0);
-    this.poseBone("head", 0.05 * A * Math.sin(w * t * 2 + 0.4), 0.06 * A * Math.sin(half * 0.5), 0);
+    // Sexy bias: big hip rolls, booty-bounce on the off-beat, deep body rolls.
+    const sexy = env.section === "DROP" ? 1.35 : 1.0;
+    const hipCircle = move === 5 ? 2.0 : 1.0;
+    const twerk = move === 7 || env.section === "DROP" ? 0.13 * A * Math.sin(2 * w * t) : 0;
+    this.poseBone("hips", 0.08 * A * Math.sin(w * t) + twerk, 0.20 * A * sw * hipCircle * sexy, 0.15 * A * swQ * hipCircle * sexy);
+    const roll = move === 6 ? 2.2 : 1.2;
+    this.poseBone("spine", roll * 0.07 * A * Math.sin(w * t + 0.6), -0.12 * A * sw * sexy, -0.09 * A * swQ * sexy);
+    this.poseBone("chest", roll * 0.08 * A * Math.sin(w * t + 1.2), -0.10 * A * Math.sin(half + 0.6) * sexy, 0.07 * A * sw * sexy);
+    this.poseBone("neck", 0.06 * A * Math.sin(w * t * 2), (0.09 + (move === 2 || move === 3 ? 0.12 : 0)) * A * Math.sin(half * 0.5 + 1), 0);
+    this.poseBone("head", 0.06 * A * Math.sin(w * t * 2 + 0.4), (0.06 + (move === 2 || move === 3 ? 0.10 : 0)) * A * Math.sin(half * 0.5), 0);
 
     // Arms. Bind is a T-pose, so a negative-L / positive-R Z offset lowers
     // the arms toward the body; moves pick height + wave style.
@@ -571,15 +608,15 @@ export class RaveDancer3D {
     this.poseBone("handL", -0.1 * A * wv, 0, 0);
     this.poseBone("handR", -0.1 * A * wvQ, 0, 0);
 
-    // Legs stay near-planted: alternate small steps, knees give slightly.
+    // Legs: deep knee bends, hip pops, step-touch struts.
     const stepL = move === 7 ? Math.max(0, Math.sin(half)) : 0.5 + 0.5 * Math.sin(half);
     const stepR = move === 7 ? Math.max(0, -Math.sin(half)) : 0.5 + 0.5 * Math.sin(half + Math.PI);
-    this.poseBone("upperlegL", -0.16 * A * stepL, 0, 0.02 * A * sw);
-    this.poseBone("upperlegR", -0.16 * A * stepR, 0, -0.02 * A * sw);
-    this.poseBone("lowerlegL", 0.22 * A * stepL, 0, 0);
-    this.poseBone("lowerlegR", 0.22 * A * stepR, 0, 0);
-    this.poseBone("footL", 0.06 * A * stepL, 0, 0);
-    this.poseBone("footR", 0.06 * A * stepR, 0, 0);
+    this.poseBone("upperlegL", -0.22 * A * stepL * sexy, 0, 0.03 * A * sw);
+    this.poseBone("upperlegR", -0.22 * A * stepR * sexy, 0, -0.03 * A * sw);
+    this.poseBone("lowerlegL", 0.30 * A * stepL, 0, 0);
+    this.poseBone("lowerlegR", 0.30 * A * stepR, 0, 0);
+    this.poseBone("footL", 0.08 * A * stepL, 0, 0);
+    this.poseBone("footR", 0.08 * A * stepR, 0, 0);
   }
 
   /**
@@ -672,10 +709,6 @@ export class RaveDancer3D {
     for (const child of this.propGroup.children) {
       if (child.name === "pastieL") place(child, chest, -0.058, 0.10, 0.10);
       else if (child.name === "pastieR") place(child, chest, 0.058, 0.10, 0.10);
-      else if (child.name === "bottoms") place(child, hips, 0, -0.02, 0.15);
-      else if (child.name === "bottomsBand") place(child, hips, 0, 0.015, 0.15);
-      else if (child.name === "stockingL") place(child, "upperlegL", 0, -0.22, 0.10);
-      else if (child.name === "stockingR") place(child, "upperlegR", 0, -0.22, 0.10);
       // Pasties ride the jiggle spring with extra lag so the bust bounces.
       if (child.name === "pastieL" || child.name === "pastieR") {
         child.position.y += this.pastyJ * 0.04 * h;
