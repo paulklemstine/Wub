@@ -385,24 +385,17 @@ export class RaveDancer3D {
         mesh.frustumCulled = false;
         mesh.renderOrder = 1;
         const parent = mesh.parent || group;
-        for (const pass of [
-          // Bold neon core: opaque, uniform normal-offset shell.
-          { rim: 0.06, opacity: 1.0, additive: false },
-          // Hot outer halo: additive so it blooms over bright scenes.
-          { rim: 0.15, opacity: 0.7, additive: true },
-        ]) {
-          const hullGeo = inflatedGeo(mesh.geometry, mesh, pass.rim);
-          if (!hullGeo) continue;
+        // A single opaque neon shell: one crisp line around the silhouette.
+        // (An extra additive halo pass was tried — it reads as a second,
+        // offset outline, so it stays out.)
+        const hullGeo = inflatedGeo(mesh.geometry, mesh, 0.06);
+        if (hullGeo) {
           const hullGeos = (group.userData.hullGeos as THREE.BufferGeometry[] | undefined) || [];
           group.userData.hullGeos = hullGeos;
           hullGeos.push(hullGeo);
           const hull = new THREE.SkinnedMesh(hullGeo, new THREE.MeshBasicMaterial({
             color: this.rimColor.clone(),
             side: THREE.BackSide,
-            transparent: pass.additive,
-            opacity: pass.opacity,
-            blending: pass.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-            depthWrite: !pass.additive,
           }));
           hull.skeleton = mesh.skeleton;
           hull.bindMode = mesh.bindMode;
