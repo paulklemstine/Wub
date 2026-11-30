@@ -1184,8 +1184,8 @@ export class TamagotchiAvatar {
 
     // 9. BIG EXPRESSIVE ANIME WAVEFORM EYES
     // -------------------------------------------------------------------------
-    const eyeSpacing = 18 * scaleX;
-    const eyeY = cy - 11 * scaleY;
+    const eyeSpacing = 30 * scaleX;
+    const eyeY = cy - 22 * scaleY;
     const leftEyeX = cx - eyeSpacing;
     const rightEyeX = cx + eyeSpacing;
 
@@ -1195,6 +1195,9 @@ export class TamagotchiAvatar {
     ctx.strokeStyle = accentColor;
     ctx.fillStyle = accentColor;
     ctx.lineWidth = 2.2;
+    ctx.translate(cx, eyeY);
+    ctx.scale(1.6, 1.6);
+    ctx.translate(-cx, -eyeY);
 
     if (this.isBlinking) {
       this.drawAnimeBlinkEye(ctx, leftEyeX, eyeY, accentColor, sec === "DROP");
@@ -1227,7 +1230,7 @@ export class TamagotchiAvatar {
     const lmActive = Boolean(lm?.active);
     const liveArt = lm?.rawArt ?? lm?.art;
     const liveTract = lm?.rawTract ?? lm?.tract;
-    const mouthY = cy + 13.5 * scaleY
+    const mouthY = cy + 26 * scaleY
       // Pitch lift: higher F0 rides the mouth up a touch (subtle, ±2px).
       + (this.vocalF0Hz > 0
         ? Math.max(-0.35, Math.min(0.55, (this.vocalF0Hz - 220) / 700)) * 3.0 * scaleY
@@ -1251,6 +1254,9 @@ export class TamagotchiAvatar {
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    ctx.translate(cx, mouthY);
+    ctx.scale(1.45, 1.45);
+    ctx.translate(-cx, -mouthY);
 
     const buildLipColors = (): { top: string; mid: string; shade: string; bot: string; liner: string } => {
       if (vis.mouthStyle === "acid") {
@@ -2026,8 +2032,8 @@ export class TamagotchiAvatar {
     // -------------------------------------------------------------------------
     // 9. BIG EXPRESSIVE ANIME WAVEFORM EYES
     // -------------------------------------------------------------------------
-    const eyeSpacing = 18 * scaleX;
-    const eyeY = cy - 11 * scaleY;
+    const eyeSpacing = 30 * scaleX;
+    const eyeY = cy - 22 * scaleY;
     const leftEyeX = cx - eyeSpacing;
     const rightEyeX = cx + eyeSpacing;
 
@@ -2037,6 +2043,9 @@ export class TamagotchiAvatar {
     ctx.strokeStyle = accentColor;
     ctx.fillStyle = accentColor;
     ctx.lineWidth = 2.2;
+    ctx.translate(cx, eyeY);
+    ctx.scale(1.6, 1.6);
+    ctx.translate(-cx, -eyeY);
 
     if (this.isBlinking) {
       this.drawAnimeBlinkEye(ctx, leftEyeX, eyeY, accentColor, sec === "DROP");
@@ -2094,7 +2103,7 @@ export class TamagotchiAvatar {
     const lmActive = Boolean(lm?.active);
     const liveArt = lm?.rawArt ?? lm?.art;
     const liveTract = lm?.rawTract ?? lm?.tract;
-    const mouthY = cy + 13.5 * scaleY
+    const mouthY = cy + 26 * scaleY
       // Pitch lift: higher F0 rides the mouth up a touch (subtle, ±2px).
       + (this.vocalF0Hz > 0
         ? Math.max(-0.35, Math.min(0.55, (this.vocalF0Hz - 220) / 700)) * 3.0 * scaleY
@@ -2118,6 +2127,9 @@ export class TamagotchiAvatar {
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    ctx.translate(cx, mouthY);
+    ctx.scale(1.45, 1.45);
+    ctx.translate(-cx, -mouthY);
 
     const buildLipColors = (): { top: string; mid: string; shade: string; bot: string; liner: string } => {
       if (vis.mouthStyle === "acid") {
