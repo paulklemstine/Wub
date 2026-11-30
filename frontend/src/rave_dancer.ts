@@ -406,10 +406,10 @@ export class RaveDancer {
     const chestDrive = clamp(this.chest, 0, 1.6);
     const driveL = clamp(this.breastL, 0, 1.8);
     const driveR = clamp(this.breastR, 0, 1.8);
-    const hipHalf = 10.3 * u * (1 + 0.05 * this.hip + twerk * 0.04);
-    const waistHalf = 2.25 * u;
+    const hipHalf = 11.0 * u * (1 + 0.05 * this.hip + twerk * 0.04);
+    const waistHalf = 2.05 * u;
     const shHalf = 5.9 * u;
-    const bustHalf = 14.2 * u * (1 + 0.22 * chestDrive);
+    const bustHalf = 15.0 * u * (1 + 0.22 * chestDrive);
     // Perky: carried high on the ribcage, and the whole shelf swings on a
     // lag so it trails the hips instead of moving with them.
     // Each breast rides its OWN spring, so they jiggle out of sync.
@@ -422,8 +422,8 @@ export class RaveDancer {
     // Round and full: each breast is its own circle merged into the union,
     // so the outline wraps a perfect round form. Radius follows its own
     // spring.
-    const bustR_L = 7.0 * u * (1 + 0.20 * driveL);
-    const bustR_R = 7.0 * u * (1 + 0.20 * driveR);
+    const bustR_L = 7.4 * u * (1 + 0.20 * driveL);
+    const bustR_R = 7.4 * u * (1 + 0.20 * driveR);
     const waist: Pt = {
       x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u + arch * 0.8 * u,
       y: (hipY + shoulder.y) * 0.5,
@@ -947,79 +947,6 @@ export class RaveDancer {
       ctx.restore();
     }
 
-    // -- sweaty sheen: wet specular streaks sliding over the black body -----
-    // Thin glossy highlights with a slow shimmer; they ride the same sway
-    // and jiggle as the forms beneath so the sweat moves with her.
-    ctx.save();
-    ctx.translate(hipX, hipY);
-    ctx.rotate(bodyRoll);
-    ctx.translate(-hipX, -hipY);
-    ctx.globalCompositeOperation = "lighter";
-    ctx.lineCap = "round";
-    ctx.shadowBlur = 6 * u;
-    ctx.shadowColor = "rgba(255, 235, 220, 0.8)";
-    ctx.strokeStyle = "rgba(255, 238, 228, 0.9)";
-    ctx.lineWidth = 1.0 * u;
-    // Upper-bust glaze, one per breast, shimmering out of sync.
-    for (const sd of [-1, 1]) {
-      const sideY = sd < 0 ? bustY_L : bustY_R;
-      const sideR = sd < 0 ? bustR_L : bustR_R;
-      ctx.globalAlpha = 0.28 + 0.22 * (0.5 + 0.5 * Math.sin(this.time * 3.1 + (sd > 0 ? 2.1 : 0)));
-      ctx.beginPath();
-      ctx.ellipse(
-        shoulder.x + sd * bustHalf * 0.52 + bustSway,
-        sideY - sideR * 0.28,
-        sideR * 0.52,
-        sideR * 0.30,
-        sd * -0.35,
-        Math.PI * 1.05,
-        Math.PI * 1.55
-      );
-      ctx.stroke();
-    }
-    // Hip-crest glaze.
-    ctx.globalAlpha = 0.22 + 0.18 * (0.5 + 0.5 * Math.sin(this.time * 2.3 + 1.0));
-    for (const sd of [-1, 1]) {
-      ctx.beginPath();
-      ctx.ellipse(
-        hipX + sd * hipHalf * 0.72,
-        hipY - 0.5 * u,
-        3.4 * u,
-        1.6 * u,
-        sd * -0.5,
-        Math.PI * 1.1,
-        Math.PI * 1.6
-      );
-      ctx.stroke();
-    }
-    // Thigh sheen streaks running down the outer thighs.
-    ctx.globalAlpha = 0.20 + 0.16 * (0.5 + 0.5 * Math.sin(this.time * 2.7 + 4.0));
-    for (const [knee, sgn] of [[kneeL, -1], [kneeR, 1]] as Array<[Pt, number]>) {
-      ctx.beginPath();
-      ctx.moveTo(hipX + sgn * hipHalf * 0.88, hipY + 3.5 * u);
-      ctx.quadraticCurveTo(
-        hipX + sgn * hipHalf * 0.95,
-        (hipY + knee.y) * 0.5,
-        knee.x + sgn * 2.2 * u,
-        knee.y - 2.5 * u
-      );
-      ctx.stroke();
-    }
-    // Collarbone / shoulder glaze.
-    ctx.globalAlpha = 0.20 + 0.14 * (0.5 + 0.5 * Math.sin(this.time * 3.6 + 2.6));
-    for (const sgn of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(shoulder.x + sgn * 1.5 * u, shoulder.y - 1.2 * u);
-      ctx.quadraticCurveTo(
-        shoulder.x + sgn * 4.2 * u,
-        shoulder.y - 0.6 * u,
-        shoulder.x + sgn * 6.4 * u,
-        shoulder.y + 0.8 * u
-      );
-      ctx.stroke();
-    }
-    ctx.restore();
-
     // -- creases and face, painted over the black ----------------------------
     ctx.save();
     ctx.translate(hipX, hipY);
@@ -1040,6 +967,38 @@ export class RaveDancer {
     ctx.arc(hipX, waist.y + 6.0 * u, 0.85 * u, 0, TAU);
     ctx.stroke();
     // -- body lines -----------------------------------------------------------
+    // Leg volume: quad sweep down the front of each thigh, calf curve up the
+    // back, kneecap arc over the joint. Thinner than the outline so they read
+    // as roundness inside the leg, not seams. They track the IK joints, so the
+    // volume follows every bend instead of folding flat like paper.
+    ctx.lineWidth = Math.max(0.7, 0.5 * u);
+    for (const [knee, foot, sgn] of [[kneeL, footL, -1], [kneeR, footR, 1]] as Array<[Pt, Pt, number]>) {
+      // Quad sweep: hip crease down the front of the thigh to the knee.
+      ctx.beginPath();
+      ctx.moveTo(hipX + sgn * hipHalf * 0.55, hipY + 2.5 * u);
+      ctx.quadraticCurveTo(
+        (hipX + sgn * hipHalf * 0.55 + knee.x) * 0.5 + sgn * 1.5 * u,
+        (hipY + knee.y) * 0.5,
+        knee.x + sgn * 1.1 * u,
+        knee.y - 1.6 * u
+      );
+      ctx.stroke();
+      // Kneecap: small cap over the top of the joint.
+      ctx.beginPath();
+      ctx.arc(knee.x, knee.y - 0.4 * u, 1.7 * u, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+      // Calf curve: knee down the back of the calf to the ankle.
+      ctx.beginPath();
+      ctx.moveTo(knee.x - sgn * 1.8 * u, knee.y + 1.5 * u);
+      ctx.quadraticCurveTo(
+        (knee.x + foot.x) * 0.5 - sgn * 2.0 * u,
+        (knee.y + foot.y) * 0.5,
+        foot.x - sgn * 0.9 * u,
+        foot.y - 2.2 * u
+      );
+      ctx.stroke();
+    }
+    ctx.lineWidth = innerRing;
 
     // -- mini string bikini ---------------------------------------------------
     const stringColor = isAngel ? "rgba(236, 252, 255, 0.96)" : "rgba(255, 214, 122, 0.96)";
