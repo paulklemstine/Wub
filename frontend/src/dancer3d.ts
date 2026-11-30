@@ -316,11 +316,18 @@ export class RaveDancer3D {
           ? mesh.geometry.boundingBox.getCenter(new THREE.Vector3())
           : new THREE.Vector3();
         for (const pass of [
-          { scale: 1.06 },
+          // Bold neon core: opaque, uniform 10% inflation about each part.
+          { scale: 1.10, opacity: 1.0, additive: false },
+          // Soft outer glow: additive so it reads as neon over bright scenes.
+          { scale: 1.24, opacity: 0.35, additive: true },
         ]) {
           const hull = new THREE.SkinnedMesh(mesh.geometry, new THREE.MeshBasicMaterial({
             color: this.rimColor.clone(),
             side: THREE.BackSide,
+            transparent: pass.additive,
+            opacity: pass.opacity,
+            blending: pass.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+            depthWrite: !pass.additive,
           }));
           hull.skeleton = mesh.skeleton;
           hull.bindMode = mesh.bindMode;
@@ -329,9 +336,10 @@ export class RaveDancer3D {
           hull.quaternion.copy(mesh.quaternion);
           hull.scale.copy(mesh.scale).multiplyScalar(pass.scale);
           // Scale about the part's own center so the rim is uniform.
+          // (scale first, then rotate: world offset = R * S * v.)
           const centerOff = geoCenter.clone().multiplyScalar(1 - pass.scale);
-          centerOff.applyQuaternion(mesh.quaternion);
           centerOff.multiply(mesh.scale);
+          centerOff.applyQuaternion(mesh.quaternion);
           hull.position.copy(mesh.position).add(centerOff);
           hull.frustumCulled = false;
           hull.renderOrder = 2;
@@ -404,6 +412,14 @@ export class RaveDancer3D {
     const band = new THREE.Mesh(new THREE.PlaneGeometry(0.125 * h, 0.022 * h), bikiniMat);
     band.name = "bottomsBand";
     props.add(band);
+    // Thigh-high stocking tops: dark-red garter bands riding each thigh.
+    const stockingMat = new THREE.MeshBasicMaterial({ color: "#7a0e2b", side: THREE.DoubleSide });
+    const stockingGeo = new THREE.RingGeometry(0.040 * h, 0.053 * h, 24);
+    for (const sd of [-1, 1]) {
+      const ring = new THREE.Mesh(stockingGeo, stockingMat);
+      ring.name = sd < 0 ? "stockingL" : "stockingR";
+      props.add(ring);
+    }
 
     if (this.variant === "devil") {
       this.tailSegs = [];
@@ -577,7 +593,8 @@ export class RaveDancer3D {
     const camUp = this.camUp;
     const place = (obj: THREE.Object3D | null, bone: string, rx: number, uy: number, fw: number) => {
       if (!obj) return;
-      if (!this.boneWorld(bone, this.tmpPos)) return;
+      if (!this.boneWorld(bone, this.tmpPos)) { obj.visible = false; return; }
+      obj.visible = true;
       obj.position.copy(this.tmpPos)
         .addScaledVector(camRight, rx * h)
         .addScaledVector(camUp, uy * h)
@@ -602,6 +619,8 @@ export class RaveDancer3D {
       else if (child.name === "pastieR") place(child, chest, 0.058, 0.10, 0.10);
       else if (child.name === "bottoms") place(child, hips, 0, -0.02, 0.15);
       else if (child.name === "bottomsBand") place(child, hips, 0, 0.015, 0.15);
+      else if (child.name === "stockingL") place(child, "upperlegL", 0, -0.22, 0.10);
+      else if (child.name === "stockingR") place(child, "upperlegR", 0, -0.22, 0.10);
     }
     if (this.variant === "devil") {
       const tailRoot = this.propGroup.getObjectByName("tailRoot");

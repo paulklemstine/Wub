@@ -289,6 +289,7 @@ class WubApp {
   private bpmSliderDragging = false;
   private tamagotchi: TamagotchiAvatar | null = null;
   private raveDancer3D: RaveDancer3D | null = null;
+  private dancerShown = false;
   private singingHead: SingingHeadPanel | null = null;
   private vocalFloatScratch: Float32Array<ArrayBuffer> | null = null;
   private uiEventQueue: UIEvent[] = [];
@@ -2704,10 +2705,16 @@ class WubApp {
     // Centre-stage 3D dancer: pinned to the middle of the lightshow, driven
     // by the same stem analysers as the shader. Runs only while the stage is
     // on screen so hidden panels cost nothing. Same face buffer, neon outline.
+    // NOTE: canvas visibility is NOT tied to paintA — under load paintA
+    // alternates every frame, and toggling display with it makes the dancer
+    // strobe. The canvas stays put; only update/draw skip a beat.
     const dancerActive = this.raveDancer3D !== null && this.raveDancer3D.isReady()
-      && !document.hidden && this.lightshowPanelVisible() && paintA;
-    this.raveDancer3D?.setVisible(dancerActive);
-    if (dancerActive && this.raveDancer3D !== null) {
+      && !document.hidden && this.lightshowPanelVisible();
+    if (this.dancerShown !== dancerActive) {
+      this.dancerShown = dancerActive;
+      this.raveDancer3D?.setVisible(dancerActive);
+    }
+    if (dancerActive && this.raveDancer3D !== null && paintA) {
       const d3Drums = this.analyserLevel("drums");
       const d3Bass = this.analyserLevel("bass");
       const d3Vocals = this.analyserLevel("vocals");
