@@ -522,15 +522,6 @@ export class RaveDancer3D {
       props.add(this.facePlane);
     }
 
-    if (this.faceCanvas) {
-      this.faceTexture = new THREE.CanvasTexture(this.faceCanvas);
-      this.faceTexture.colorSpace = THREE.SRGBColorSpace;
-      const faceMat = new THREE.MeshBasicMaterial({ map: this.faceTexture, transparent: true, depthTest: true });
-      this.facePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.30 * h, 0.24 * h), faceMat);
-      this.facePlane.renderOrder = 4;
-      props.add(this.facePlane);
-    }
-
     this.buildHair(h);
   }
 
@@ -544,8 +535,8 @@ export class RaveDancer3D {
     const head = this.bones.get("head");
     if (!head || !this.propGroup || !this.camera) return;
     const COUNT = 44;
-    const SEGS = 9;
-    this.hairSegLen = 0.055 * h;
+    const SEGS = 11;
+    this.hairSegLen = 0.06 * h;
     this.hairRootR = 0.085 * h;
     // Camera frame at build time: roots ring the skull, biased to the back
     // so the front strands frame the face instead of covering it.
@@ -563,9 +554,13 @@ export class RaveDancer3D {
       const a = (i / COUNT) * Math.PI * 2 + (i % 2) * 0.13;
       const dir = new THREE.Vector3()
         .addScaledVector(right, Math.cos(a))
-        .addScaledVector(up, Math.sin(a) * 0.9 + 0.35)
-        .addScaledVector(back, 0.55)
-        .normalize();
+        .addScaledVector(up, Math.sin(a) * 0.9 + 0.55)
+        .addScaledVector(back, 0.55);
+      // Keep strands out of the face: kill most of the toward-camera
+      // lean so the hair falls beside the face instead of across the eyes.
+      const fwdAmt = -dir.dot(back);
+      if (fwdAmt > 0.15) dir.addScaledVector(back, fwdAmt * 0.85);
+      dir.normalize();
       this.hairDir.push(dir);
       const root = headPos.clone().addScaledVector(dir, this.hairRootR);
       const pts: THREE.Vector3[] = [];
@@ -573,7 +568,7 @@ export class RaveDancer3D {
       for (let j = 0; j < SEGS; j++) {
         const p = root.clone()
           .addScaledVector(down, this.hairSegLen * j)
-          .addScaledVector(dir, this.hairSegLen * 0.25 * j);
+          .addScaledVector(dir, this.hairSegLen * 0.15 * j);
         pts.push(p);
         prv.push(p.clone());
       }
@@ -583,8 +578,8 @@ export class RaveDancer3D {
     const segPairs = COUNT * (SEGS - 1);
     const linePos = new Float32Array(segPairs * 2 * 3);
     const lineCol = new Float32Array(segPairs * 2 * 3);
-    const cRoot = new THREE.Color("#fff6d8");
-    const cTip = new THREE.Color("#ff9a2a");
+    const cRoot = new THREE.Color("#ffd76a");
+    const cTip = new THREE.Color("#ff6a1a");
     const c = new THREE.Color();
     let v = 0;
     for (let i = 0; i < COUNT; i++) {
@@ -603,7 +598,7 @@ export class RaveDancer3D {
     lineGeo.setAttribute("position", new THREE.BufferAttribute(linePos, 3));
     lineGeo.setAttribute("color", new THREE.BufferAttribute(lineCol, 3));
     const lineMat = new THREE.LineBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0.9,
+      vertexColors: true, transparent: true, opacity: 0.75,
       blending: THREE.AdditiveBlending, depthWrite: false,
     });
     this.hairLines = new THREE.LineSegments(lineGeo, lineMat);
@@ -616,8 +611,8 @@ export class RaveDancer3D {
     const ptGeo = new THREE.BufferGeometry();
     ptGeo.setAttribute("position", new THREE.BufferAttribute(ptPos, 3));
     const ptMat = new THREE.PointsMaterial({
-      color: "#fff3c4", size: 0.02 * h, sizeAttenuation: true,
-      transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
+      color: "#ffe9b0", size: 0.014 * h, sizeAttenuation: true,
+      transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false,
     });
     this.hairSparks = new THREE.Points(ptGeo, ptMat);
     this.hairSparks.frustumCulled = false;
@@ -667,13 +662,13 @@ export class RaveDancer3D {
     else chestW.copy(hipsW);
     const capR = 0.13 * h;
     const headR = 0.105 * h;
-    const damp = 0.97;
-    const grav = -3.0 * h;
+    const damp = 0.94;
+    const grav = -3.6 * h;
     // Dance wind + kick gust + electric ripple.
-    const wx = Math.sin(t * 1.1) * 0.6 * h + Math.sin(t * 7.7) * 0.15 * h * env.vocals;
-    const wy = (0.25 + 0.25 * Math.sin(t * 0.7)) * h + this.beatPulse * 1.2 * h;
-    const wz = Math.cos(t * 0.9) * 0.6 * h;
-    const ripple = (0.4 * env.vocals + this.beatPulse * 1.4) * 0.06 * h;
+    const wx = Math.sin(t * 1.1) * 0.4 * h + Math.sin(t * 7.7) * 0.1 * h * env.vocals;
+    const wy = (0.25 + 0.25 * Math.sin(t * 0.7)) * h + this.beatPulse * 0.6 * h;
+    const wz = Math.cos(t * 0.9) * 0.4 * h;
+    const ripple = (0.25 * env.vocals + this.beatPulse * 0.8) * 0.05 * h;
     const wind = new THREE.Vector3(wx, wy, wz);
     const push = new THREE.Vector3();
     const seg = new THREE.Vector3();
@@ -689,9 +684,9 @@ export class RaveDancer3D {
         push.copy(p).sub(q).multiplyScalar(damp);
         q.copy(p);
         p.add(push);
-        p.x += (wind.x + Math.sin(t * 28 + i * 1.7 + j * 0.9) * ripple) * step * step;
-        p.y += (grav + wind.y + Math.cos(t * 23 + i + j) * ripple * 0.6) * step * step;
-        p.z += (wind.z + Math.cos(t * 26 + i * 1.3 + j * 1.1) * ripple) * step * step;
+        p.x += (wind.x + Math.sin(t * 13 + i * 1.7 + j * 0.9) * ripple) * step * step;
+        p.y += (grav + wind.y + Math.cos(t * 11 + i + j) * ripple * 0.6) * step * step;
+        p.z += (wind.z + Math.cos(t * 12 + i * 1.3 + j * 1.1) * ripple) * step * step;
       }
       for (let it = 0; it < 3; it++) {
         pts[0].copy(root);
