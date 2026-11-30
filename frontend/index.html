@@ -1235,6 +1235,16 @@
       z-index: 1;
       filter: drop-shadow(0 0 16px rgba(255, 60, 190, 0.35));
     }
+    #rave-dancer-3d {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+      display: none;
+      filter: drop-shadow(0 0 16px rgba(255, 60, 190, 0.35));
+    }
     .lightshow-side {
       display: flex;
       flex-direction: column;
@@ -2833,7 +2843,7 @@
       <div class="mc-brand-block">
         <span class="mc-logo">KLEMSTINE</span>
         <span class="mc-model">KG-505</span>
-        <span class="mc-version-badge" id="mc-version-badge">v0.2.429 <span class="mc-build-num">#429</span></span>
+        <span class="mc-version-badge" id="mc-version-badge">v0.2.430 <span class="mc-build-num">#430</span></span>
       </div>
       <div id="panel-dock" class="panel-dock" role="toolbar" aria-label="Toggle Front Page Panels">
         <button type="button" class="panel-dock-btn active" data-panel="panel-dj-surface">DJ SURFACE</button>
@@ -3048,6 +3058,7 @@
           <canvas id="lightshow-canvas" width="960" height="540" aria-label="SuperAcid & SpaceTubes Rave Lightshow Output"></canvas>
           <canvas id="lightshow-bear-overlay" width="960" height="540" aria-hidden="true"></canvas>
           <canvas id="rave-dancer-canvas" width="960" height="540" aria-hidden="true" aria-label="Rave dancer, audio reactive"></canvas>
+          <canvas id="rave-dancer-3d" width="960" height="540" aria-hidden="true" aria-label="3D rave dancer, audio reactive"></canvas>
           <canvas id="tamagotchi-canvas" class="tamagotchi-canvas" width="320" height="320" data-offscreen="true" style="display: none;" aria-label="Wub Floating Head Audio Reactive Buffer"></canvas>
           <div id="tamagotchi-lyric-bar" class="tamagotchi-lyric-bar"></div>
           <pre id="tamagotchi-ascii" class="tamagotchi-ascii" style="display: none;" aria-label="Tamagotchi ASCII Face"></pre>
@@ -3056,6 +3067,8 @@
           <button id="btn-ls-bear" class="lightshow-btn active" type="button" title="Overlay floating Wub Bear circle head onto Lightshow visuals (O)">BEAR OVERLAY: ON</button>
           <button id="btn-ls-cortex" class="lightshow-btn active" type="button" title="Auto-rotate presets on song sections">CORTEX VJ: ON</button>
           <button id="btn-ls-dual" class="lightshow-btn active" type="button" title="Composite FG overlay preset atop BG shader">2-LAYER: ON</button>
+          <button id="btn-ls-3d" class="lightshow-btn" type="button" title="Swap the 2D outline dancers for a real-time 3D model dancer">3D DANCER: OFF</button>
+          <select id="sel-3d-model" class="lightshow-select" aria-label="3D dancer model"></select>
           <div class="lightshow-nav-row">
             <button id="btn-ls-prev" class="lightshow-btn" type="button" title="Previous SuperAcid scene">◀</button>
             <button id="btn-ls-rand" class="lightshow-btn" type="button" title="Random SuperAcid scene">🎲</button>
@@ -3808,7 +3821,7 @@
 
     <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 0.75rem; color: #64748b; font-family: monospace;">
       <span id="status-line" role="status">Loading…</span>
-      <span id="footer-version-tag" style="letter-spacing: 0.05em; color: var(--neon-cyan); opacity: 0.85;">v0.2.429 (Build #429 • rev a09f6937c3)</span>
+      <span id="footer-version-tag" style="letter-spacing: 0.05em; color: var(--neon-cyan); opacity: 0.85;">v0.2.430 (Build #430 • rev 36aec89921)</span>
     </div>
   </div>
 

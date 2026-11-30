@@ -1,0 +1,49 @@
+{
+  "models": [
+    {
+      "id": "tanktop",
+      "label": "TANK TOP",
+      "file": "models/dancers/tanktop.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "reddress",
+      "label": "RED DRESS",
+      "file": "models/dancers/reddress.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "casual",
+      "label": "CASUAL",
+      "file": "models/dancers/casual.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "street",
+      "label": "STREET",
+      "file": "models/dancers/street.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "greendress",
+      "label": "GREEN DRESS",
+      "file": "models/dancers/greendress.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba",
+      "altClips": ["Kick_Left", "Kick_Right", "Wave"]
+    },
+    {
+      "id": "mannequin",
+      "label": "MANNEQUIN",
+      "file": "models/dancers/mannequin.glb",
+      "license": "CC-BY 3.0 by J-Toastie",
+      "credit": "Animated Character Base by J-Toastie, CC-BY 3.0",
+      "rig": "mixamo",
+      "dance": "retarget:samba"
+    }
+  ]
+}

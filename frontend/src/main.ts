@@ -19,6 +19,7 @@ import { VERSION_INFO } from "./version";
 import { ClientGrooveboxConductor } from "./client_ml_sequencer";
 import { TamagotchiAvatar } from "./tamagotchi";
 import { RaveDancer } from "./rave_dancer";
+import { RaveDancer3D } from "./dancer3d";
 import { SingingHeadPanel } from "./singing_head";
 import { TransitionProbe } from "./transition_probe";
 import { buildQualitySummary } from "./quality_metrics";
@@ -290,6 +291,9 @@ class WubApp {
   private tamagotchi: TamagotchiAvatar | null = null;
   private raveDancer: RaveDancer | null = null;
   private raveAngel: RaveDancer | null = null;
+  private raveDancer3D: RaveDancer3D | null = null;
+  private dancer3DEnabled = false;
+  private dancer3DLayerOn = false;
   private singingHead: SingingHeadPanel | null = null;
   private vocalFloatScratch: Float32Array<ArrayBuffer> | null = null;
   private uiEventQueue: UIEvent[] = [];
@@ -384,6 +388,27 @@ class WubApp {
       this.raveAngel.moveBias = 3;
     } catch (e) {
       console.warn("Rave dancer init failed:", e);
+    }
+
+    try {
+      const stage3D = document.getElementById("rave-dancer-3d") as HTMLCanvasElement | null;
+      const faceCanvas = document.getElementById("tamagotchi-canvas") as HTMLCanvasElement | null;
+      this.raveDancer3D = new RaveDancer3D();
+      if (!this.raveDancer3D.attach(stage3D)) {
+        this.raveDancer3D = null;
+        throw new Error("WebGL unavailable for 3D dancer");
+      }
+      this.raveDancer3D.attachFace(faceCanvas);
+      this.raveDancer3D.setVisible(false);
+      try {
+        this.dancer3DEnabled = window.localStorage.getItem("wub.dancer3d.enabled") === "1";
+      } catch {
+        this.dancer3DEnabled = false;
+      }
+    } catch (e) {
+      console.warn("3D dancer init failed, staying on 2D:", e);
+      this.raveDancer3D = null;
+      this.dancer3DEnabled = false;
     }
 
     try {
@@ -1430,6 +1455,66 @@ class WubApp {
     };
     syncBearOverlay();
     bearOverlayBtn?.addEventListener("click", toggleBearOverlay);
+
+    // 3D dancer: model dropdown + 2D/3D layer toggle. The 3D layer only takes
+    // over once a model is actually ready, so failures fall back to 2D.
+    const dancer3DBtn = document.getElementById("btn-ls-3d");
+    const dancer3DSel = document.getElementById("sel-3d-model") as HTMLSelectElement | null;
+    const syncDancer3D = () => {
+      if (dancer3DBtn) {
+        dancer3DBtn.classList.toggle("active", this.dancer3DEnabled);
+        dancer3DBtn.textContent = `3D DANCER: ${this.dancer3DEnabled ? "ON" : "OFF"}`;
+      }
+    };
+    const applyDancer3DModel = (id: string) => {
+      try {
+        window.localStorage.setItem("wub.dancer3d.model", id);
+      } catch {
+        // Storage unavailable.
+      }
+      if (dancer3DSel) dancer3DSel.title = id;
+      void this.raveDancer3D?.selectModel(id).then((ok) => {
+        if (!ok) console.warn("3D dancer model failed, staying on 2D:", id);
+      });
+    };
+    if (this.raveDancer3D !== null) {
+      void this.raveDancer3D.getModels().then((models) => {
+        if (dancer3DSel) {
+          dancer3DSel.innerHTML = "";
+          for (const m of models) {
+            const opt = document.createElement("option");
+            opt.value = m.id;
+            opt.textContent = m.label;
+            opt.title = `${m.label} — ${m.license}`;
+            dancer3DSel.appendChild(opt);
+          }
+          let saved = "";
+          try {
+            saved = window.localStorage.getItem("wub.dancer3d.model") || "";
+          } catch {
+            saved = "";
+          }
+          const initial = models.some((m) => m.id === saved) ? saved : models[0].id;
+          dancer3DSel.value = initial;
+          applyDancer3DModel(initial);
+        }
+        syncDancer3D();
+      });
+      dancer3DSel?.addEventListener("change", () => {
+        if (dancer3DSel) applyDancer3DModel(dancer3DSel.value);
+      });
+    }
+    const toggleDancer3D = () => {
+      this.dancer3DEnabled = !this.dancer3DEnabled;
+      try {
+        window.localStorage.setItem("wub.dancer3d.enabled", this.dancer3DEnabled ? "1" : "0");
+      } catch {
+        // Storage unavailable.
+      }
+      syncDancer3D();
+    };
+    syncDancer3D();
+    dancer3DBtn?.addEventListener("click", toggleDancer3D);
 
     const lsPanel = document.getElementById("panel-lightshow");
     const fsBtn = document.getElementById("btn-lightshow-fullscreen");
@@ -2671,8 +2756,17 @@ class WubApp {
 
     // Centre-stage rave dancer: pinned to the middle of the lightshow, driven
     // by the same stem analysers as the shader. Runs only while the stage is
-    // on screen so hidden panels cost nothing.
-    if (this.raveDancer !== null && !document.hidden && this.lightshowPanelVisible() && paintA) {
+    // on screen so hidden panels cost nothing. The 3D layer takes over once
+    // a model is ready; otherwise the 2D duo keeps dancing.
+    const dancer3DActive = this.dancer3DEnabled && this.raveDancer3D !== null && this.raveDancer3D.isReady()
+      && !document.hidden && this.lightshowPanelVisible() && paintA;
+    if (this.dancer3DLayerOn !== dancer3DActive) {
+      this.dancer3DLayerOn = dancer3DActive;
+      const canvas2D = document.getElementById("rave-dancer-canvas");
+      if (canvas2D) canvas2D.style.display = dancer3DActive ? "none" : "block";
+      this.raveDancer3D?.setVisible(dancer3DActive);
+    }
+    if (this.raveDancer !== null && !dancer3DActive && !document.hidden && this.lightshowPanelVisible() && paintA) {
       const danceDrums = this.analyserLevel("drums");
       const danceBass = this.analyserLevel("bass");
       const danceVocals = this.analyserLevel("vocals");
@@ -2703,6 +2797,27 @@ class WubApp {
       } else if (this.raveDancer !== null) {
         this.raveDancer.draw(true);
       }
+    }
+
+    // 3D dancer layer: same stem analysers, same face buffer, neon outline.
+    if (dancer3DActive && this.raveDancer3D !== null) {
+      const d3Drums = this.analyserLevel("drums");
+      const d3Bass = this.analyserLevel("bass");
+      const d3Vocals = this.analyserLevel("vocals");
+      const d3Other = this.analyserLevel("other");
+      this.raveDancer3D.update(
+        {
+          drums: d3Drums,
+          bass: d3Bass,
+          vocals: d3Vocals,
+          other: d3Other,
+          mix: Math.max(d3Drums, d3Bass, d3Vocals, d3Other),
+          bpm: this.bpm,
+          section: this.lastGrooveboxMeta?.section ?? "GROOVE_A",
+        },
+        elapsed / 1000
+      );
+      this.raveDancer3D.draw();
     }
 
     if (this.singingHead !== null && paintB) {
