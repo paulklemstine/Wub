@@ -366,8 +366,18 @@ export class RaveDancer {
       x: hipX + (stance + raiseR * 15) * u + sway * 2.0 * u,
       y: hipLineY + 38 * u - liftR - kickLiftR - splitLift,
     };
-    const kneeL = ik2(hipL.x, hipL.y, footL.x, footL.y, thigh, shin, -1);
-    const kneeR = ik2(hipR.x, hipR.y, footR.x, footR.y, thigh, shin, 1);
+    const rawKneeL = ik2(hipL.x, hipL.y, footL.x, footL.y, thigh, shin, -1);
+    const rawKneeR = ik2(hipR.x, hipR.y, footR.x, footR.y, thigh, shin, 1);
+    // Thighs stay planted: pull each knee toward its neutral stance so the
+    // leg never swings above the knee. All the dance stays in the shins.
+    const kneeL = {
+      x: rawKneeL.x + (hipL.x - rawKneeL.x) * 0.72,
+      y: rawKneeL.y + (hipY + thigh * 0.94 - rawKneeL.y) * 0.72,
+    };
+    const kneeR = {
+      x: rawKneeR.x + (hipR.x - rawKneeR.x) * 0.72,
+      y: rawKneeR.y + (hipY + thigh * 0.94 - rawKneeR.y) * 0.72,
+    };
 
     const shoulder: Pt = {
       x: hipX + Math.sin(lean) * 27 * u - arch * 2.0 * u,
@@ -447,8 +457,8 @@ export class RaveDancer {
       // Because the hip flows straight into the thigh in the same path, there
       // is no union seam and no corner at the leg/hip junction.
       shapes.push(() => {
-        const kneeR0 = 3.1 * u;
-        const ankleR0 = 1.5 * u;
+        const kneeR0 = 4.3 * u;
+        const ankleR0 = 2.2 * u;
         // Inner-thigh rails are clamped to their own side of the midline so
         // the outline can never loop back over itself into a kink, no matter
         // how deep the move crosses the legs.
@@ -967,38 +977,6 @@ export class RaveDancer {
     ctx.arc(hipX, waist.y + 6.0 * u, 0.85 * u, 0, TAU);
     ctx.stroke();
     // -- body lines -----------------------------------------------------------
-    // Leg volume: quad sweep down the front of each thigh, calf curve up the
-    // back, kneecap arc over the joint. Thinner than the outline so they read
-    // as roundness inside the leg, not seams. They track the IK joints, so the
-    // volume follows every bend instead of folding flat like paper.
-    ctx.lineWidth = Math.max(0.7, 0.5 * u);
-    for (const [knee, foot, sgn] of [[kneeL, footL, -1], [kneeR, footR, 1]] as Array<[Pt, Pt, number]>) {
-      // Quad sweep: hip crease down the front of the thigh to the knee.
-      ctx.beginPath();
-      ctx.moveTo(hipX + sgn * hipHalf * 0.55, hipY + 2.5 * u);
-      ctx.quadraticCurveTo(
-        (hipX + sgn * hipHalf * 0.55 + knee.x) * 0.5 + sgn * 1.5 * u,
-        (hipY + knee.y) * 0.5,
-        knee.x + sgn * 1.1 * u,
-        knee.y - 1.6 * u
-      );
-      ctx.stroke();
-      // Kneecap: small cap over the top of the joint.
-      ctx.beginPath();
-      ctx.arc(knee.x, knee.y - 0.4 * u, 1.7 * u, Math.PI * 1.08, Math.PI * 1.92);
-      ctx.stroke();
-      // Calf curve: knee down the back of the calf to the ankle.
-      ctx.beginPath();
-      ctx.moveTo(knee.x - sgn * 1.8 * u, knee.y + 1.5 * u);
-      ctx.quadraticCurveTo(
-        (knee.x + foot.x) * 0.5 - sgn * 2.0 * u,
-        (knee.y + foot.y) * 0.5,
-        foot.x - sgn * 0.9 * u,
-        foot.y - 2.2 * u
-      );
-      ctx.stroke();
-    }
-    ctx.lineWidth = innerRing;
 
     // -- mini string bikini ---------------------------------------------------
     const stringColor = isAngel ? "rgba(236, 252, 255, 0.96)" : "rgba(255, 214, 122, 0.96)";
