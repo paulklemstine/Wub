@@ -17,7 +17,17 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { RaveDancerEnv } from "./rave_dancer";
+
+/** Per-frame audio analysis driving the dancer. */
+export interface RaveDancerEnv {
+  drums: number;
+  bass: number;
+  vocals: number;
+  other: number;
+  mix: number;
+  bpm: number;
+  section: string;
+}
 
 export interface Dancer3DModelDef {
   id: string;
@@ -306,15 +316,11 @@ export class RaveDancer3D {
           ? mesh.geometry.boundingBox.getCenter(new THREE.Vector3())
           : new THREE.Vector3();
         for (const pass of [
-          { scale: 1.045, opacity: 0.95 },
-          { scale: 1.10, opacity: 0.30 },
+          { scale: 1.06 },
         ]) {
           const hull = new THREE.SkinnedMesh(mesh.geometry, new THREE.MeshBasicMaterial({
             color: this.rimColor.clone(),
             side: THREE.BackSide,
-            transparent: true,
-            opacity: pass.opacity,
-            depthWrite: false,
           }));
           hull.skeleton = mesh.skeleton;
           hull.bindMode = mesh.bindMode;
@@ -386,17 +392,18 @@ export class RaveDancer3D {
       star.name = `pastie${sd < 0 ? "L" : "R"}`;
       props.add(star);
     }
+    const bikiniMat = new THREE.MeshBasicMaterial({ color: "#ff2d78", side: THREE.DoubleSide });
     const tri = new THREE.Shape();
-    tri.moveTo(-0.045 * h, 0);
-    tri.lineTo(0.045 * h, 0);
-    tri.lineTo(0, -0.075 * h);
+    tri.moveTo(-0.058 * h, 0);
+    tri.lineTo(0.058 * h, 0);
+    tri.lineTo(0, -0.095 * h);
     tri.closePath();
-    const bottoms = new THREE.Mesh(
-      new THREE.ShapeGeometry(tri),
-      new THREE.MeshBasicMaterial({ color: "#ffd76a", side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
-    );
+    const bottoms = new THREE.Mesh(new THREE.ShapeGeometry(tri), bikiniMat);
     bottoms.name = "bottoms";
     props.add(bottoms);
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(0.125 * h, 0.022 * h), bikiniMat);
+    band.name = "bottomsBand";
+    props.add(band);
 
     if (this.variant === "devil") {
       this.tailSegs = [];
@@ -574,7 +581,9 @@ export class RaveDancer3D {
       obj.position.copy(this.tmpPos)
         .addScaledVector(camRight, rx * h)
         .addScaledVector(camUp, uy * h)
-        .addScaledVector(fwd, fw * h);
+        // NOTE: fwd points from the camera into the scene, so a positive fw
+        // offset must go AGAINST fwd to sit between the bone and the viewer.
+        .addScaledVector(fwd, -fw * h);
       if (this.camera) obj.quaternion.copy(this.camera.quaternion);
     };
 
@@ -591,12 +600,14 @@ export class RaveDancer3D {
     for (const child of this.propGroup.children) {
       if (child.name === "pastieL") place(child, chest, -0.058, 0.10, 0.10);
       else if (child.name === "pastieR") place(child, chest, 0.058, 0.10, 0.10);
-      else if (child.name === "bottoms") place(child, hips, 0, -0.02, 0.10);
+      else if (child.name === "bottoms") place(child, hips, 0, -0.02, 0.15);
+      else if (child.name === "bottomsBand") place(child, hips, 0, 0.015, 0.15);
     }
     if (this.variant === "devil") {
       const tailRoot = this.propGroup.getObjectByName("tailRoot");
       if (tailRoot && this.boneWorld(hips, this.tmpPos)) {
-        tailRoot.position.copy(this.tmpPos).addScaledVector(fwd, -0.06 * h);
+        // Behind the body, away from the viewer (fwd points into the scene).
+        tailRoot.position.copy(this.tmpPos).addScaledVector(fwd, 0.06 * h);
         if (this.camera) tailRoot.quaternion.copy(this.camera.quaternion);
       }
       const sway = Math.sin(this.time * 5.2) * 0.25 + this.beatPulse * 0.5;

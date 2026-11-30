@@ -18,7 +18,6 @@ import type { TripMode, TripPalette } from "./psychedelic_bg";
 import { VERSION_INFO } from "./version";
 import { ClientGrooveboxConductor } from "./client_ml_sequencer";
 import { TamagotchiAvatar } from "./tamagotchi";
-import { RaveDancer } from "./rave_dancer";
 import { RaveDancer3D } from "./dancer3d";
 import { SingingHeadPanel } from "./singing_head";
 import { TransitionProbe } from "./transition_probe";
@@ -289,11 +288,7 @@ class WubApp {
   private clientConductor: ClientGrooveboxConductor | null = null;
   private bpmSliderDragging = false;
   private tamagotchi: TamagotchiAvatar | null = null;
-  private raveDancer: RaveDancer | null = null;
-  private raveAngel: RaveDancer | null = null;
   private raveDancer3D: RaveDancer3D | null = null;
-  private dancer3DEnabled = false;
-  private dancer3DLayerOn = false;
   private singingHead: SingingHeadPanel | null = null;
   private vocalFloatScratch: Float32Array<ArrayBuffer> | null = null;
   private uiEventQueue: UIEvent[] = [];
@@ -366,30 +361,8 @@ class WubApp {
       console.warn("Tamagotchi init failed:", e);
     }
 
-    try {
-      const stageCanvas = document.getElementById("rave-dancer-canvas") as HTMLCanvasElement | null;
-      const faceCanvas = document.getElementById("tamagotchi-canvas") as HTMLCanvasElement | null;
-
-      // Devil on the left third, angel on the right; both wear the creature's
-      // own animated eyes and mouth and share one stage canvas.
-      this.raveDancer = new RaveDancer();
-      this.raveDancer.attach(stageCanvas);
-      this.raveDancer.attachFace(faceCanvas);
-      this.raveDancer.variant = "devil";
-      this.raveDancer.centerX = 0.40;
-      this.raveDancer.sizeScale = 0.82;
-
-      this.raveAngel = new RaveDancer();
-      this.raveAngel.attach(stageCanvas);
-      this.raveAngel.attachFace(faceCanvas);
-      this.raveAngel.variant = "angel";
-      this.raveAngel.centerX = 0.60;
-      this.raveAngel.sizeScale = 0.82;
-      this.raveAngel.moveBias = 3;
-    } catch (e) {
-      console.warn("Rave dancer init failed:", e);
-    }
-
+    // Centre-stage dancer: a real-time 3D model with a neon outline, driven
+    // by the same stem analysers as the shader.
     try {
       const stage3D = document.getElementById("rave-dancer-3d") as HTMLCanvasElement | null;
       const faceCanvas = document.getElementById("tamagotchi-canvas") as HTMLCanvasElement | null;
@@ -399,16 +372,10 @@ class WubApp {
         throw new Error("WebGL unavailable for 3D dancer");
       }
       this.raveDancer3D.attachFace(faceCanvas);
-      this.raveDancer3D.setVisible(false);
-      try {
-        this.dancer3DEnabled = window.localStorage.getItem("wub.dancer3d.enabled") === "1";
-      } catch {
-        this.dancer3DEnabled = false;
-      }
+      this.raveDancer3D.setVisible(true);
     } catch (e) {
-      console.warn("3D dancer init failed, staying on 2D:", e);
+      console.warn("3D dancer init failed:", e);
       this.raveDancer3D = null;
-      this.dancer3DEnabled = false;
     }
 
     try {
@@ -1456,16 +1423,8 @@ class WubApp {
     syncBearOverlay();
     bearOverlayBtn?.addEventListener("click", toggleBearOverlay);
 
-    // 3D dancer: model dropdown + 2D/3D layer toggle. The 3D layer only takes
-    // over once a model is actually ready, so failures fall back to 2D.
-    const dancer3DBtn = document.getElementById("btn-ls-3d");
+    // 3D dancer model dropdown. The dancer is always on once a model loads.
     const dancer3DSel = document.getElementById("sel-3d-model") as HTMLSelectElement | null;
-    const syncDancer3D = () => {
-      if (dancer3DBtn) {
-        dancer3DBtn.classList.toggle("active", this.dancer3DEnabled);
-        dancer3DBtn.textContent = `3D DANCER: ${this.dancer3DEnabled ? "ON" : "OFF"}`;
-      }
-    };
     const applyDancer3DModel = (id: string) => {
       try {
         window.localStorage.setItem("wub.dancer3d.model", id);
@@ -1474,7 +1433,7 @@ class WubApp {
       }
       if (dancer3DSel) dancer3DSel.title = id;
       void this.raveDancer3D?.selectModel(id).then((ok) => {
-        if (!ok) console.warn("3D dancer model failed, staying on 2D:", id);
+        if (!ok) console.warn("3D dancer model failed:", id);
       });
     };
     if (this.raveDancer3D !== null) {
@@ -1498,23 +1457,11 @@ class WubApp {
           dancer3DSel.value = initial;
           applyDancer3DModel(initial);
         }
-        syncDancer3D();
       });
       dancer3DSel?.addEventListener("change", () => {
         if (dancer3DSel) applyDancer3DModel(dancer3DSel.value);
       });
     }
-    const toggleDancer3D = () => {
-      this.dancer3DEnabled = !this.dancer3DEnabled;
-      try {
-        window.localStorage.setItem("wub.dancer3d.enabled", this.dancer3DEnabled ? "1" : "0");
-      } catch {
-        // Storage unavailable.
-      }
-      syncDancer3D();
-    };
-    syncDancer3D();
-    dancer3DBtn?.addEventListener("click", toggleDancer3D);
 
     const lsPanel = document.getElementById("panel-lightshow");
     const fsBtn = document.getElementById("btn-lightshow-fullscreen");
@@ -2754,53 +2701,13 @@ class WubApp {
       });
     }
 
-    // Centre-stage rave dancer: pinned to the middle of the lightshow, driven
+    // Centre-stage 3D dancer: pinned to the middle of the lightshow, driven
     // by the same stem analysers as the shader. Runs only while the stage is
-    // on screen so hidden panels cost nothing. The 3D layer takes over once
-    // a model is ready; otherwise the 2D duo keeps dancing.
-    const dancer3DActive = this.dancer3DEnabled && this.raveDancer3D !== null && this.raveDancer3D.isReady()
+    // on screen so hidden panels cost nothing. Same face buffer, neon outline.
+    const dancerActive = this.raveDancer3D !== null && this.raveDancer3D.isReady()
       && !document.hidden && this.lightshowPanelVisible() && paintA;
-    if (this.dancer3DLayerOn !== dancer3DActive) {
-      this.dancer3DLayerOn = dancer3DActive;
-      const canvas2D = document.getElementById("rave-dancer-canvas");
-      if (canvas2D) canvas2D.style.display = dancer3DActive ? "none" : "block";
-      this.raveDancer3D?.setVisible(dancer3DActive);
-    }
-    if (this.raveDancer !== null && !dancer3DActive && !document.hidden && this.lightshowPanelVisible() && paintA) {
-      const danceDrums = this.analyserLevel("drums");
-      const danceBass = this.analyserLevel("bass");
-      const danceVocals = this.analyserLevel("vocals");
-      const danceOther = this.analyserLevel("other");
-      const danceEnv = {
-        drums: danceDrums,
-        bass: danceBass,
-        vocals: danceVocals,
-        other: danceOther,
-        mix: Math.max(danceDrums, danceBass, danceVocals, danceOther),
-        bpm: this.bpm,
-        section: this.lastGrooveboxMeta?.section ?? "GROOVE_A",
-      };
-      const faceAnchor = this.tamagotchi !== null ? this.tamagotchi.getFaceAnchor() : null;
-
-      // Advance both, then paint: the angel clears the stage, the devil over her.
-      if (this.raveAngel !== null) {
-        this.raveAngel.update(danceEnv, elapsed / 1000);
-        if (faceAnchor !== null) this.raveAngel.setFaceAnchor(faceAnchor);
-      }
-      if (this.raveDancer !== null) {
-        this.raveDancer.update(danceEnv, elapsed / 1000);
-        if (faceAnchor !== null) this.raveDancer.setFaceAnchor(faceAnchor);
-      }
-      if (this.raveAngel !== null) {
-        this.raveAngel.draw(true);
-        if (this.raveDancer !== null) this.raveDancer.draw(false);
-      } else if (this.raveDancer !== null) {
-        this.raveDancer.draw(true);
-      }
-    }
-
-    // 3D dancer layer: same stem analysers, same face buffer, neon outline.
-    if (dancer3DActive && this.raveDancer3D !== null) {
+    this.raveDancer3D?.setVisible(dancerActive);
+    if (dancerActive && this.raveDancer3D !== null) {
       const d3Drums = this.analyserLevel("drums");
       const d3Bass = this.analyserLevel("bass");
       const d3Vocals = this.analyserLevel("vocals");
