@@ -538,8 +538,27 @@ export class RaveDancer3D {
    * Beat-driven groove. One move per 8 beats, cycled across 8 moves; DROP
    * sections raise amplitude. All angles are small relative offsets, so any
    * humanoid rig stays sane no matter its rest pose.
+   *
+   * The dance is body-led: hips, torso rolls and booty do the talking while
+   * the arms hold slow poses (low groove, overhead, behind the head) instead
+   * of flailing. Move parameters ease toward their targets so there is no
+   * snapping when the move changes.
    */
-  private applyGroove(env: RaveDancerEnv, bpm: number): void {
+  // [armBase, waveAmp, waveHz, elbowBend, upBias, hipCircle, roll, arch, sync]
+  // sync = 1 → both arms rise together (V shapes, rolls); 0 → alternating.
+  private static readonly GROOVE_MOVES: number[][] = [
+    [0.35, 0.22, 1.0, 0.35, 0, 1.0, 1.2, 0.00, 1],   // low sway groove
+    [1.45, 0.30, 0.5, 0.40, 0, 1.2, 1.6, -0.04, 1],  // arms up, slow wine
+    [1.90, 0.12, 0.5, 0.95, 0, 1.4, 1.4, -0.08, 1],  // hands behind head
+    [1.30, 0.40, 1.0, 0.50, 1, 1.3, 1.5, -0.04, 0],  // hair whip, one arm high
+    [0.90, 0.10, 4.0, 0.50, 0, 1.0, 1.3, 0.00, 0],   // shimmy
+    [0.20, 0.15, 0.5, 0.30, 0, 2.2, 1.8, -0.10, 1],  // slow grind
+    [0.80, 0.30, 0.75, 0.45, 0, 1.5, 2.4, -0.06, 1], // body roll
+    [1.10, 0.35, 2.0, 0.30, 0, 1.4, 1.6, 0.02, 0],   // booty bounce, snap arms
+  ];
+  private grooveM = { base: 0.35, wave: 0.22, hz: 1.0, bend: 0.35, up: 0, hipC: 1.0, roll: 1.2, arch: 0, sync: 1 };
+
+  private applyGroove(env: RaveDancerEnv, bpm: number, step: number): void {
     const t = this.time;
     const beatHz = bpm / 60;
     const w = Math.PI * 2 * beatHz;
@@ -550,42 +569,51 @@ export class RaveDancer3D {
     const sw = Math.sin(half);
     const swQ = Math.sin(half + Math.PI / 2);
     const move = Math.floor((t * beatHz) / 8) % 8;
+    // Ease all move parameters toward the current move's targets.
+    const tgt = RaveDancer3D.GROOVE_MOVES[move];
+    const g = this.grooveM;
+    const k = Math.min(1, step * 2.2);
+    g.base += (tgt[0] - g.base) * k;
+    g.wave += (tgt[1] - g.wave) * k;
+    g.hz += (tgt[2] - g.hz) * k;
+    g.bend += (tgt[3] - g.bend) * k;
+    g.up += (tgt[4] - g.up) * k;
+    g.hipC += (tgt[5] - g.hipC) * k;
+    g.roll += (tgt[6] - g.roll) * k;
+    g.arch += (tgt[7] - g.arch) * k;
+    g.sync += (tgt[8] - g.sync) * k;
 
     // Torso groove: hips lead, spine/chest counter-sway with phase lag.
     // Sexy bias: big hip rolls, booty-bounce on the off-beat, deep body rolls.
     const sexy = env.section === "DROP" ? 1.35 : 1.0;
-    const hipCircle = move === 5 ? 2.0 : 1.0;
     const twerk = move === 7 || env.section === "DROP" ? 0.13 * A * Math.sin(2 * w * t) : 0;
-    this.poseBone("hips", 0.08 * A * Math.sin(w * t) + twerk, 0.20 * A * sw * hipCircle * sexy, 0.15 * A * swQ * hipCircle * sexy);
-    const roll = move === 6 ? 2.2 : 1.2;
-    this.poseBone("spine", roll * 0.07 * A * Math.sin(w * t + 0.6), -0.12 * A * sw * sexy, -0.09 * A * swQ * sexy);
-    this.poseBone("chest", roll * 0.08 * A * Math.sin(w * t + 1.2), -0.10 * A * Math.sin(half + 0.6) * sexy, 0.07 * A * sw * sexy);
+    this.poseBone("hips", 0.08 * A * Math.sin(w * t) + twerk + g.arch * 0.5 * A, 0.20 * A * sw * g.hipC * sexy, 0.15 * A * swQ * g.hipC * sexy);
+    this.poseBone("spine", g.roll * 0.07 * A * Math.sin(w * t + 0.6) + g.arch * A, -0.12 * A * sw * sexy, -0.09 * A * swQ * sexy);
+    this.poseBone("chest", g.roll * 0.08 * A * Math.sin(w * t + 1.2) + g.arch * A, -0.10 * A * Math.sin(half + 0.6) * sexy, 0.07 * A * sw * sexy);
     this.poseBone("neck", 0.06 * A * Math.sin(w * t * 2), (0.09 + (move === 2 || move === 3 ? 0.12 : 0)) * A * Math.sin(half * 0.5 + 1), 0);
     this.poseBone("head", 0.06 * A * Math.sin(w * t * 2 + 0.4), (0.06 + (move === 2 || move === 3 ? 0.10 : 0)) * A * Math.sin(half * 0.5), 0);
 
-    // Arms. Bind is a T-pose, so a negative-L / positive-R Z offset lowers
-    // the arms toward the body; moves pick height + wave style.
-    let base = 0.6;
-    let waveAmp = 0.28;
-    let waveHz = 1.0;
-    let up = 0;
-    if (move === 1) { base = 1.5; waveAmp = 0.35; }          // arms up
-    else if (move === 2 || move === 3) { base = 0.7; waveAmp = 0.5; waveHz = 2.0; } // big single waves
-    else if (move === 4) { base = 0.9; waveAmp = 0.12; waveHz = 4.0; } // shimmy
-    else if (move === 5) { base = 0.15; waveAmp = 0.2; }     // low groove
-    else if (move === 7) { base = 1.1; waveAmp = 0.4; waveHz = 2.0; } // step-touch snap
-    if (move === 2) up = 1; else if (move === 3) up = -1;
+    // Arms. Bind is a T-pose, so a negative-L / positive-R Z offset brings
+    // the arms toward the body; each move holds a slow pose instead of
+    // flailing (hands low, overhead, or folded behind the head).
+    const base = g.base;
+    const waveAmp = g.wave;
+    const waveHz = g.hz;
+    const up = g.up;
     const wv = Math.sin(w * t * waveHz);
     const wvQ = Math.sin(w * t * waveHz + Math.PI / 2);
-    // Left arm: wave leads; right arm: mirrored (or resting on moves 2/3).
-    const lWave = (move === 3 ? 0.25 : 1) * waveAmp * (move === 2 ? wvQ : wv);
-    const rWave = (move === 2 ? 0.25 : 1) * waveAmp * (move === 2 ? wv : wvQ);
+    // Left arm: wave leads; right arm: mirrored on synced moves, resting
+    // or alternating on freestyle moves.
+    const synced = g.sync > 0.5;
+    const resting = move === 3 ? 0.25 : 1;
+    const lWave = waveAmp * (up > 0.5 ? wvQ : wv);
+    const rWave = resting * waveAmp * (up > 0.5 ? wv : synced ? wv : wvQ);
     this.poseBone("shoulderL", 0, 0, -0.1 * A * wv);
     this.poseBone("shoulderR", 0, 0, 0.1 * A * wv);
     this.poseBone("upperarmL", 0.1 * A * up * wv, 0, -base * A - lWave * A);
     this.poseBone("upperarmR", -0.1 * A * up * wv, 0, base * A + rWave * A);
-    this.poseBone("lowerarmL", -0.35 * A - 0.25 * A * Math.max(0, wv), 0, 0);
-    this.poseBone("lowerarmR", -0.35 * A - 0.25 * A * Math.max(0, wvQ), 0, 0);
+    this.poseBone("lowerarmL", -g.bend * A - 0.25 * A * Math.max(0, wv), 0, 0);
+    this.poseBone("lowerarmR", -g.bend * A - 0.25 * A * Math.max(0, wvQ), 0, 0);
     this.poseBone("handL", -0.1 * A * wv, 0, 0);
     this.poseBone("handR", -0.1 * A * wvQ, 0, 0);
 
@@ -638,7 +666,7 @@ export class RaveDancer3D {
     this.jiggle = Math.max(-0.3, Math.min(0.3, this.jiggle));
 
     // Procedural groove: relative offsets on the bind pose (never folds).
-    this.applyGroove(env, bpm);
+    this.applyGroove(env, bpm, step);
 
     const h = this.modelHeight;
     // Chest lags the bounce on its spring so the bust jiggles.
