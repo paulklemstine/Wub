@@ -406,14 +406,14 @@ export class RaveDancer {
     const chestDrive = clamp(this.chest, 0, 1.6);
     const driveL = clamp(this.breastL, 0, 1.8);
     const driveR = clamp(this.breastR, 0, 1.8);
-    const hipHalf = 9.9 * u * (1 + 0.05 * this.hip + twerk * 0.04);
-    const waistHalf = 2.45 * u;
+    const hipHalf = 10.3 * u * (1 + 0.05 * this.hip + twerk * 0.04);
+    const waistHalf = 2.25 * u;
     const shHalf = 5.9 * u;
-    const bustHalf = 13.6 * u * (1 + 0.22 * chestDrive);
+    const bustHalf = 14.2 * u * (1 + 0.22 * chestDrive);
     // Perky: carried high on the ribcage, and the whole shelf swings on a
     // lag so it trails the hips instead of moving with them.
     // Each breast rides its OWN spring, so they jiggle out of sync.
-    const bustSway = Math.sin(phase * 2 - 0.7) * 1.5 * u * wSway;
+    const bustSway = Math.sin(phase * 2 - 0.7) * 1.8 * u * wSway;
     const bustLift = chestDrive * 1.9 * u;
     const bustY = shoulder.y + 8.2 * u - bustLift + Math.sin(phase * 2 - 1.2) * 0.8 * u * wSway;
     const bustY_L = bustY + Math.sin(phase * 2 - 0.5) * 0.9 * u * (0.3 + driveL) + driveL * 1.2 * u - chestDrive * 1.2 * u;
@@ -422,8 +422,8 @@ export class RaveDancer {
     // Round and full: each breast is its own circle merged into the union,
     // so the outline wraps a perfect round form. Radius follows its own
     // spring.
-    const bustR_L = 6.6 * u * (1 + 0.20 * driveL);
-    const bustR_R = 6.6 * u * (1 + 0.20 * driveR);
+    const bustR_L = 7.0 * u * (1 + 0.20 * driveL);
+    const bustR_R = 7.0 * u * (1 + 0.20 * driveR);
     const waist: Pt = {
       x: (hipX + shoulder.x) * 0.5 + Math.sin(phase + 1.2) * 0.9 * u + arch * 0.8 * u,
       y: (hipY + shoulder.y) * 0.5,
@@ -449,6 +449,11 @@ export class RaveDancer {
       shapes.push(() => {
         const kneeR0 = 3.1 * u;
         const ankleR0 = 1.5 * u;
+        // Inner-thigh rails are clamped to their own side of the midline so
+        // the outline can never loop back over itself into a kink, no matter
+        // how deep the move crosses the legs.
+        const inLx = Math.min(kneeL.x + kneeR0, hipX - 0.8 * u);
+        const inRx = Math.max(kneeR.x - kneeR0, hipX + 0.8 * u);
 
         c.beginPath();
         c.moveTo(hipX, hipY + 6.0 * u);
@@ -456,11 +461,11 @@ export class RaveDancer {
         // Left inner thigh, shin, foot, then back up the outside of the leg.
         c.bezierCurveTo(
           hipX - 2.4 * u, hipY + 4.6 * u,
-          kneeL.x + kneeR0 + 0.5 * u, kneeL.y - 3 * u,
-          kneeL.x + kneeR0, kneeL.y
+          inLx + 0.5 * u, kneeL.y - 3 * u,
+          inLx, kneeL.y
         );
         c.bezierCurveTo(
-          kneeL.x + kneeR0, kneeL.y + 5 * u,
+          inLx, kneeL.y + 5 * u,
           footL.x + ankleR0, footL.y - 4 * u,
           footL.x + ankleR0, footL.y - 1 * u
         );
@@ -547,11 +552,11 @@ export class RaveDancer {
         );
         c.bezierCurveTo(
           footR.x - ankleR0, footR.y - 4 * u,
-          kneeR.x - kneeR0, kneeR.y + 5 * u,
-          kneeR.x - kneeR0, kneeR.y
+          inRx, kneeR.y + 5 * u,
+          inRx, kneeR.y
         );
         c.bezierCurveTo(
-          kneeR.x - kneeR0 - 0.5 * u, kneeR.y - 3 * u,
+          inRx - 0.5 * u, kneeR.y - 3 * u,
           hipX + 2.4 * u, hipY + 4.6 * u,
           hipX, hipY + 6.0 * u
         );
@@ -962,31 +967,6 @@ export class RaveDancer {
     ctx.arc(hipX, waist.y + 6.0 * u, 0.85 * u, 0, TAU);
     ctx.stroke();
     // -- body lines -----------------------------------------------------------
-    // Cleavage: a short cleft nestled in the valley between the two round
-    // breasts, from where they part at the top to where they meet the
-    // ribcage below. Rides the sway with the bust.
-    ctx.beginPath();
-    ctx.moveTo(shoulder.x + bustSway * 0.8, bustY - bustR_L * 0.45);
-    ctx.quadraticCurveTo(
-      shoulder.x + bustSway + Math.sin(phase * 2) * 0.3 * u,
-      bustY + bustDrop * 0.18,
-      shoulder.x + bustSway * 0.6,
-      bustY + bustDrop * 0.52
-    );
-    ctx.stroke();
-
-    // Groin crease: the long diagonal from the hip crest toward the lower belly.
-    for (const sd of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(hipX + sd * hipHalf * 0.82, hipY - 4.8 * u);
-      ctx.quadraticCurveTo(
-        hipX + sd * hipHalf * 0.44,
-        hipY - 0.2 * u,
-        hipX + sd * 1.7 * u,
-        hipY + 4.4 * u
-      );
-      ctx.stroke();
-    }
 
     // -- mini string bikini ---------------------------------------------------
     const stringColor = isAngel ? "rgba(236, 252, 255, 0.96)" : "rgba(255, 214, 122, 0.96)";
@@ -1003,7 +983,7 @@ export class RaveDancer {
       const sideY = sd < 0 ? bustY_L : bustY_R;
       const cx = shoulder.x + sd * bustHalf * 0.46 + bustSway;
       const cy = sideY + bustDrop * 0.16;
-      const pr1 = 2.6 * u * (1 + 0.15 * chestDrive);
+      const pr1 = 2.9 * u * (1 + 0.15 * chestDrive);
       const pr2 = pr1 * 0.45;
       ctx.beginPath();
       for (let k = 0; k < 10; k++) {
