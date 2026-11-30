@@ -210,6 +210,14 @@ export class RaveDancer3D {
   private wingR: THREE.Object3D | null = null;
   private halo: THREE.Mesh | null = null;
   private rimColor = new THREE.Color("#ff4a18");
+  // Long flowing golden hair: verlet rope strands simulated in world space.
+  private hairPos: THREE.Vector3[][] = [];
+  private hairPrev: THREE.Vector3[][] = [];
+  private hairDir: THREE.Vector3[] = [];
+  private hairSegLen = 0;
+  private hairRootR = 0;
+  private hairLines: THREE.LineSegments | null = null;
+  private hairSparks: THREE.Points | null = null;
 
   private camRight = new THREE.Vector3(1, 0, 0);
   private camUp = new THREE.Vector3(0, 1, 0);
@@ -337,13 +345,11 @@ export class RaveDancer3D {
     if (this.propGroup) {
       if (this.propGroup.parent) this.propGroup.parent.remove(this.propGroup);
       this.propGroup.traverse((o: THREE.Object3D) => {
-        const mesh = o as THREE.Mesh;
-        if (mesh.isMesh) {
-          if (mesh.geometry) mesh.geometry.dispose();
-          const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
-          if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-          else if (mat) mat.dispose();
-        }
+        const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+        if (g && typeof g.dispose === "function") g.dispose();
+        const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else if (mat && typeof mat.dispose === "function") mat.dispose();
       });
       this.propGroup = null;
     }
@@ -515,6 +521,216 @@ export class RaveDancer3D {
       this.facePlane.renderOrder = 4;
       props.add(this.facePlane);
     }
+
+    if (this.faceCanvas) {
+      this.faceTexture = new THREE.CanvasTexture(this.faceCanvas);
+      this.faceTexture.colorSpace = THREE.SRGBColorSpace;
+      const faceMat = new THREE.MeshBasicMaterial({ map: this.faceTexture, transparent: true, depthTest: true });
+      this.facePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.30 * h, 0.24 * h), faceMat);
+      this.facePlane.renderOrder = 4;
+      props.add(this.facePlane);
+    }
+
+    this.buildHair(h);
+  }
+
+  /**
+   * Long flowing golden hair: verlet rope strands rooted around the skull,
+   * simulated in world space with gravity, dance wind, kick gusts and an
+   * electric ripple. Rendered as additive gold lines plus sparkle points,
+   * so it reads as light.
+   */
+  private buildHair(h: number): void {
+    const head = this.bones.get("head");
+    if (!head || !this.propGroup || !this.camera) return;
+    const COUNT = 44;
+    const SEGS = 9;
+    this.hairSegLen = 0.055 * h;
+    this.hairRootR = 0.085 * h;
+    // Camera frame at build time: roots ring the skull, biased to the back
+    // so the front strands frame the face instead of covering it.
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const back = new THREE.Vector3();
+    this.camera.getWorldDirection(back);
+    const headPos = new THREE.Vector3();
+    head.getWorldPosition(headPos);
+    const down = new THREE.Vector3(0, -1, 0);
+    this.hairPos = [];
+    this.hairPrev = [];
+    this.hairDir = [];
+    for (let i = 0; i < COUNT; i++) {
+      const a = (i / COUNT) * Math.PI * 2 + (i % 2) * 0.13;
+      const dir = new THREE.Vector3()
+        .addScaledVector(right, Math.cos(a))
+        .addScaledVector(up, Math.sin(a) * 0.9 + 0.35)
+        .addScaledVector(back, 0.55)
+        .normalize();
+      this.hairDir.push(dir);
+      const root = headPos.clone().addScaledVector(dir, this.hairRootR);
+      const pts: THREE.Vector3[] = [];
+      const prv: THREE.Vector3[] = [];
+      for (let j = 0; j < SEGS; j++) {
+        const p = root.clone()
+          .addScaledVector(down, this.hairSegLen * j)
+          .addScaledVector(dir, this.hairSegLen * 0.25 * j);
+        pts.push(p);
+        prv.push(p.clone());
+      }
+      this.hairPos.push(pts);
+      this.hairPrev.push(prv);
+    }
+    const segPairs = COUNT * (SEGS - 1);
+    const linePos = new Float32Array(segPairs * 2 * 3);
+    const lineCol = new Float32Array(segPairs * 2 * 3);
+    const cRoot = new THREE.Color("#fff6d8");
+    const cTip = new THREE.Color("#ff9a2a");
+    const c = new THREE.Color();
+    let v = 0;
+    for (let i = 0; i < COUNT; i++) {
+      // Slight per-strand hue jitter.
+      const jitter = ((i * 0.37) % 1) * 0.08;
+      for (let j = 0; j < SEGS - 1; j++) {
+        for (const t of [j / (SEGS - 1), (j + 1) / (SEGS - 1)]) {
+          c.copy(cRoot).lerp(cTip, t);
+          c.offsetHSL(jitter * 0.3 - 0.04, 0, 0);
+          lineCol[v * 3] = c.r; lineCol[v * 3 + 1] = c.g; lineCol[v * 3 + 2] = c.b;
+          v += 1;
+        }
+      }
+    }
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute("position", new THREE.BufferAttribute(linePos, 3));
+    lineGeo.setAttribute("color", new THREE.BufferAttribute(lineCol, 3));
+    const lineMat = new THREE.LineBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.hairLines = new THREE.LineSegments(lineGeo, lineMat);
+    this.hairLines.frustumCulled = false;
+    this.hairLines.renderOrder = 3;
+    this.propGroup.add(this.hairLines);
+    // Sparkle points riding the strands.
+    const ptCount = COUNT * SEGS;
+    const ptPos = new Float32Array(ptCount * 3);
+    const ptGeo = new THREE.BufferGeometry();
+    ptGeo.setAttribute("position", new THREE.BufferAttribute(ptPos, 3));
+    const ptMat = new THREE.PointsMaterial({
+      color: "#fff3c4", size: 0.02 * h, sizeAttenuation: true,
+      transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.hairSparks = new THREE.Points(ptGeo, ptMat);
+    this.hairSparks.frustumCulled = false;
+    this.hairSparks.renderOrder = 3;
+    this.propGroup.add(this.hairSparks);
+    this.writeHairBuffers();
+  }
+
+  private writeHairBuffers(): void {
+    const lines = this.hairLines;
+    const sparks = this.hairSparks;
+    if (!lines && !sparks) return;
+    let v = 0;
+    let s = 0;
+    for (let i = 0; i < this.hairPos.length; i++) {
+      const pts = this.hairPos[i];
+      for (let j = 0; j < pts.length; j++) {
+        const p = pts[j];
+        if (sparks) {
+          const a = (sparks.geometry.getAttribute("position") as THREE.BufferAttribute);
+          a.setXYZ(s++, p.x, p.y, p.z);
+        }
+        if (lines && j < pts.length - 1) {
+          const q = pts[j + 1];
+          const a = (lines.geometry.getAttribute("position") as THREE.BufferAttribute);
+          a.setXYZ(v++, p.x, p.y, p.z);
+          a.setXYZ(v++, q.x, q.y, q.z);
+        }
+      }
+    }
+    if (lines) (lines.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+    if (sparks) (sparks.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
+  }
+
+  /** Simulate the hair ropes and rewrite their buffers. */
+  private updateHair(env: RaveDancerEnv, dt: number, h: number): void {
+    if (!this.hairLines || !this.boneWorld("head", this.tmpPos)) return;
+    const step = Math.min(0.05, Math.max(0.001, dt));
+    const t = this.time;
+    const headW = this.tmpPos.clone();
+    // Torso capsule (hips <-> chest) keeps strands out of the body.
+    const hipsW = new THREE.Vector3();
+    const chestW = new THREE.Vector3();
+    this.boneWorld("hips", hipsW);
+    const chestBone = this.bones.get("chest");
+    if (chestBone) chestBone.getWorldPosition(chestW);
+    else chestW.copy(hipsW);
+    const capR = 0.13 * h;
+    const headR = 0.105 * h;
+    const damp = 0.97;
+    const grav = -3.0 * h;
+    // Dance wind + kick gust + electric ripple.
+    const wx = Math.sin(t * 1.1) * 0.6 * h + Math.sin(t * 7.7) * 0.15 * h * env.vocals;
+    const wy = (0.25 + 0.25 * Math.sin(t * 0.7)) * h + this.beatPulse * 1.2 * h;
+    const wz = Math.cos(t * 0.9) * 0.6 * h;
+    const ripple = (0.4 * env.vocals + this.beatPulse * 1.4) * 0.06 * h;
+    const wind = new THREE.Vector3(wx, wy, wz);
+    const push = new THREE.Vector3();
+    const seg = new THREE.Vector3();
+    for (let i = 0; i < this.hairPos.length; i++) {
+      const pts = this.hairPos[i];
+      const prv = this.hairPrev[i];
+      const root = headW.clone().addScaledVector(this.hairDir[i], this.hairRootR);
+      pts[0].copy(root);
+      prv[0].copy(root);
+      for (let j = 1; j < pts.length; j++) {
+        const p = pts[j];
+        const q = prv[j];
+        push.copy(p).sub(q).multiplyScalar(damp);
+        q.copy(p);
+        p.add(push);
+        p.x += (wind.x + Math.sin(t * 28 + i * 1.7 + j * 0.9) * ripple) * step * step;
+        p.y += (grav + wind.y + Math.cos(t * 23 + i + j) * ripple * 0.6) * step * step;
+        p.z += (wind.z + Math.cos(t * 26 + i * 1.3 + j * 1.1) * ripple) * step * step;
+      }
+      for (let it = 0; it < 3; it++) {
+        pts[0].copy(root);
+        for (let j = 0; j < pts.length - 1; j++) {
+          const a = pts[j];
+          const b = pts[j + 1];
+          seg.copy(b).sub(a);
+          const d = seg.length() || 1e-6;
+          const diff = (d - this.hairSegLen) / d;
+          if (j === 0) b.addScaledVector(seg, -diff);
+          else {
+            a.addScaledVector(seg, diff * 0.5);
+            b.addScaledVector(seg, -diff * 0.5);
+          }
+        }
+        // Collide: head sphere, then torso capsule.
+        for (let j = 1; j < pts.length; j++) {
+          const p = pts[j];
+          push.copy(p).sub(headW);
+          const hd = push.length();
+          if (hd < headR && hd > 1e-6) p.copy(headW).addScaledVector(push, headR / hd);
+          // Closest point on hips->chest segment.
+          const abx = chestW.x - hipsW.x, aby = chestW.y - hipsW.y, abz = chestW.z - hipsW.z;
+          const tt = Math.max(0, Math.min(1, ((p.x - hipsW.x) * abx + (p.y - hipsW.y) * aby + (p.z - hipsW.z) * abz) / (abx * abx + aby * aby + abz * abz + 1e-9)));
+          const cx = hipsW.x + abx * tt, cyy = hipsW.y + aby * tt, cz = hipsW.z + abz * tt;
+          push.set(p.x - cx, p.y - cyy, p.z - cz);
+          const cd = push.length();
+          if (cd < capR && cd > 1e-6) p.set(cx + (push.x / cd) * capR, cyy + (push.y / cd) * capR, cz + (push.z / cd) * capR);
+        }
+      }
+    }
+    this.writeHairBuffers();
+    // Electric shimmer: brightness breathes with the mix, flashes on kicks.
+    const lineMat = this.hairLines.material as THREE.LineBasicMaterial;
+    lineMat.opacity = Math.min(1, 0.55 + 0.35 * env.mix + this.beatPulse * 0.3);
+    if (this.hairSparks) {
+      const ptMat = this.hairSparks.material as THREE.PointsMaterial;
+      ptMat.opacity = Math.min(1, 0.6 + 0.3 * env.mix + this.beatPulse * 0.35);
+    }
   }
 
   private boneWorld(slot: string, out: THREE.Vector3): boolean {
@@ -672,6 +888,7 @@ export class RaveDancer3D {
     this.applyGroove(env, bpm, step);
 
     const h = this.modelHeight;
+    this.updateHair(env, step, h);
     // Chest lags the bounce on its spring so the bust jiggles.
     this.bounceBone("chest", this.jiggle * 0.05 * h);
     const bounce = Math.sin(this.time * (bpm / 60) * Math.PI * 2) * 0.035 * h * (0.4 + 0.6 * env.drums);
