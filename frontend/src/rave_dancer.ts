@@ -186,6 +186,14 @@ export class RaveDancer {
   private tailChain: Array<{ x: number; y: number; px: number; py: number }> = [];
   private tailKick = 0;
 
+  // Face self-calibration: offset from the reported anchor to the actual
+  // face pixels (they sit above the anchor), normalized by anchor scale.
+  // Re-measured periodically so placement stays exact at any head size.
+  private faceOffX = 0;
+  private faceOffY = -9;
+  private faceCalibrated = false;
+  private faceFrames = 0;
+
   /** "devil" gets horns and a spade tail; "angel" gets wings and a halo. */
   public variant: "devil" | "angel" = "devil";
   /** Horizontal placement as a fraction of the stage width. */
@@ -342,8 +350,8 @@ export class RaveDancer {
 
     const thigh = 19 * u;
     const shin = 19 * u;
-    const upperArm = 13 * u;
-    const foreArm = 12 * u;
+    const upperArm = 14 * u;
+    const foreArm = 13 * u;
 
     const hipL: Pt = { x: hipX - 4.2 * u, y: hipY - 0.5 * u };
     const hipR: Pt = { x: hipX + 4.2 * u, y: hipY - 0.5 * u };
@@ -391,8 +399,10 @@ export class RaveDancer {
       y: shoulder.y - Math.cos(lean) * 4.6 * u,
     };
     const headTilt = lean * 1.6 + double * 0.06;
-    // Oversized doll head, deliberately out of proportion with the body.
-    const headR = 11.5 * u;
+    // Gloria proportions for the skeleton: true 1:7.7 head, believable
+    // shoulders and arms. Bust/waist/hip volumes stay stylized (natural
+    // on request).
+    const headR = 5.0 * u;
     const head: Pt = {
       x: neckBase.x + Math.sin(headTilt) * (headR + 2.4 * u),
       y: neckBase.y - Math.cos(headTilt) * (headR + 2.4 * u) + Math.sin(phase * 2 + 0.8) * 1.1 * u
@@ -421,7 +431,7 @@ export class RaveDancer {
     const driveR = clamp(this.breastR, 0, 1.8);
     const hipHalf = 11.0 * u * (1 + 0.05 * this.hip + twerk * 0.04);
     const waistHalf = 2.05 * u;
-    const shHalf = 5.9 * u;
+    const shHalf = 7.0 * u;
     const bustHalf = 15.0 * u * (1 + 0.22 * chestDrive);
     // Perky: carried high on the ribcage, and the whole shelf swings on a
     // lag so it trails the hips instead of moving with them.
@@ -602,8 +612,35 @@ export class RaveDancer {
       ell(handL.x, handL.y, 1.7 * u, 1.7 * u, 0);
       ell(handR.x, handR.y, 1.7 * u, 1.7 * u, 0);
 
-      // Head + hair.
-      ell(head.x, head.y, headR * 0.95, headR, headTilt);
+      // Head: a womanly jaw, not a ball. Wide at the temples, tapering to
+      // a soft pointed chin, like a 3D-model turnaround reduced to contour.
+      shapes.push(() => {
+        c.save();
+        c.translate(head.x, head.y);
+        c.rotate(headTilt);
+        c.beginPath();
+        c.moveTo(0, -headR * 1.02);
+        c.bezierCurveTo(
+          -headR * 0.95, -headR * 0.95,
+          -headR * 0.92, -headR * 0.10,
+          -headR * 0.62, headR * 0.52
+        );
+        c.quadraticCurveTo(
+          -headR * 0.28, headR * 0.92,
+          0, headR * 1.04
+        );
+        c.quadraticCurveTo(
+          headR * 0.28, headR * 0.92,
+          headR * 0.62, headR * 0.52
+        );
+        c.bezierCurveTo(
+          headR * 0.92, -headR * 0.10,
+          headR * 0.95, -headR * 0.95,
+          0, -headR * 1.02
+        );
+        c.closePath();
+        c.restore();
+      });
       shapes.push(() => {
         c.beginPath();
         c.moveTo(head.x - headR * 1.05, head.y - headR * 0.2);
@@ -1048,22 +1085,118 @@ export class RaveDancer {
     }
 
     // -- her face: the creature's own eyes and mouth, blown up ---------------
+    // Self-calibrating placement: the face pixels are located in the live
+    // buffer, the anchor-to-face offset is measured (normalized by anchor
+    // scale), and the visual center is pinned to the head. Eyes and mouth
+    // are composited as separate bands so the mouth sits lower on the jaw.
+    // Same pixels, correct placement at any head size.
     if (this.faceCanvas) {
       const src = this.faceCanvas;
       const a = this.faceAnchor;
+      const sB = Math.max(0.2, a.scale || 1);
       const fx = a.x * src.width;
       const fy = a.y * src.height;
-      // Measured on the live buffer: face spans ~104*scale wide and sits
-      // ~10*scale above its anchor. Scale it to the oversized head.
-      const faceW = 104 * (a.scale || 1);
-      const k = (1.78 * headR) / Math.max(1, faceW);
-      const faceCentreLift = 10 * (a.scale || 1) * k;
+      this.faceFrames += 1;
+      if (!this.faceCalibrated || this.faceFrames % 180 === 0) {
+        try {
+          const fctx = src.getContext("2d");
+          if (fctx) {
+            const img = fctx.getImageData(0, 0, src.width, src.height).data;
+            let n = 0;
+            let minX = 1e9;
+            let minY = 1e9;
+            let maxX = -1;
+            let maxY = -1;
+            for (let y = 0; y < src.height; y += 2) {
+              for (let x = 0; x < src.width; x += 2) {
+                if (img[(y * src.width + x) * 4 + 3] > 8) {
+                  n += 1;
+                  if (x < minX) minX = x;
+                  if (x > maxX) maxX = x;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                }
+              }
+            }
+            if (n > 50) {
+              // Visual center, biased slightly up to dodge the throat glow.
+              const refX = (minX + maxX) * 0.5;
+              const refY = minY + (maxY - minY) * 0.38;
+              this.faceOffX = (refX - fx) / sB;
+              this.faceOffY = (refY - fy) / sB;
+              this.faceCalibrated = true;
+            }
+          }
+        } catch {
+          // Keep the previous calibration.
+        }
+      }
+      // Buffer offsets (in anchor-scale units) from the visual center.
+      const eyeOffX = 26 * sB;
+      const eyeOffY = -32 * sB;
+      const mouthOffY = 3 * sB;
+      const splitOffY = -12 * sB;
+      const faceW = 104 * sB;
+      const k = (1.45 * headR) / Math.max(1, faceW);
+      // Pin the visual center just below head middle; the mouth falls below.
+      // T is solved so the calibrated reference lands exactly on target.
+      const refBx = fx + this.faceOffX * sB;
+      const refBy = fy + this.faceOffY * sB;
+      const Tx = head.x - k * (refBx - fx);
+      const Ty = head.y + 1.0 * u - k * (refBy - fy);
+      const mouthDrop = 3.0 * u;
+      const splitB = refBy + splitOffY;
       ctx.save();
-      ctx.translate(head.x, head.y + faceCentreLift - 0.6 * u);
+      ctx.translate(Tx, Ty);
       ctx.rotate(headTilt * 0.5);
       ctx.scale(k, k);
       ctx.globalCompositeOperation = "lighter";
-      ctx.drawImage(src, -fx, -fy);
+      // Eyes band.
+      ctx.drawImage(src, 0, 0, src.width, splitB, -fx, -fy, src.width, splitB);
+      // Mouth band, shifted down onto the longer jaw. Dest-y keeps the
+      // +splitB so the band stays continuous with the eyes band, and the
+      // source starts a few px above the split so the glow overlaps instead
+      // of cutting a visible seam.
+      const overlap = 10;
+      ctx.drawImage(
+        src, 0, splitB - overlap, src.width, src.height - splitB + overlap,
+        -fx, -fy + splitB - overlap + mouthDrop / k, src.width, src.height - splitB + overlap
+      );
+      ctx.restore();
+
+      // Womanly accents in outline neon: lash flicks at the outer eyes and
+      // a fuller lip line under the mouth, computed from the same mapping.
+      ctx.save();
+      ctx.translate(hipX, hipY);
+      ctx.rotate(bodyRoll);
+      ctx.translate(-hipX, -hipY);
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = Math.max(0.7, 0.55 * u);
+      ctx.lineCap = "round";
+      ctx.shadowBlur = 10 * u * (0.35 + 0.65 * glow);
+      ctx.shadowColor = rimColor;
+      // Buffer -> screen for a buffer point (rotation ignored: tilt is tiny).
+      const toScreen = (bx: number, by: number): Pt => ({
+        x: Tx + (bx - fx) * k,
+        y: Ty + (by - fy) * k,
+      });
+      for (const sd of [-1, 1]) {
+        const eye = toScreen(fx + sd * eyeOffX, refBy + eyeOffY);
+        ctx.beginPath();
+        ctx.moveTo(eye.x, eye.y);
+        ctx.quadraticCurveTo(
+          eye.x + sd * 3.2 * u,
+          eye.y - 1.6 * u,
+          eye.x + sd * 5.2 * u,
+          eye.y - 0.3 * u
+        );
+        ctx.stroke();
+      }
+      const mouth = toScreen(fx, refBy + mouthOffY + (mouthDrop / k));
+      const mouthHalfW = 5.5 * sB * k;
+      ctx.beginPath();
+      ctx.arc(mouth.x, mouth.y + 1.5 * u, mouthHalfW, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
       ctx.restore();
     }
 
