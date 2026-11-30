@@ -37,7 +37,7 @@ export interface FaceAnchor {
 
 const TAU = Math.PI * 2;
 
-/** Dance routine: every entry is one 8-beat sequence. */
+/** Dance routine: every entry is one 4-beat sequence. */
 interface DanceMove {
   sway: number;
   twerk: number;
@@ -67,6 +67,14 @@ const MOVES: DanceMove[] = [
   { sway: 0.55, twerk: 0.70, roll: 0.35, arm: 0.45, arch: 0.25, leg: 0.45, split: 0.20, crouch: 0.80 }, // squat bounce
   { sway: 0.75, twerk: 0.20, roll: 0.85, arm: 0.75, arch: 0.65, leg: 0.60, split: 0.55, crouch: 0.20 }, // side kick
   { sway: 0.60, twerk: 0.50, roll: 0.45, arm: 1.40, arch: 0.35, leg: 0.10, split: 0.00, crouch: 0.40 }, // shimmy
+  { sway: 0.12, twerk: 0.05, roll: 0.40, arm: 1.75, arch: 0.55, leg: 1.20, split: 0.00, crouch: 0.00 }, // standing split
+  { sway: 0.15, twerk: 0.10, roll: 0.35, arm: 1.10, arch: 0.25, leg: 0.30, split: 1.20, crouch: 0.70 }, // jump split
+  { sway: 0.30, twerk: 0.15, roll: 0.90, arm: 1.65, arch: 1.40, leg: 0.20, split: 0.10, crouch: 0.10 }, // backbend
+  { sway: 0.20, twerk: 0.10, roll: 0.80, arm: 1.30, arch: 1.00, leg: 1.30, split: 0.00, crouch: 0.05 }, // needle
+  { sway: 0.35, twerk: 0.30, roll: 1.00, arm: 0.85, arch: 0.80, leg: 1.10, split: 0.20, crouch: 0.30 }, // penchee
+  { sway: 0.40, twerk: 0.20, roll: 0.50, arm: 1.50, arch: 0.35, leg: 0.90, split: 0.40, crouch: 0.55 }, // deep lunge
+  { sway: 0.55, twerk: 0.35, roll: 0.95, arm: 1.55, arch: 1.20, leg: 0.55, split: 0.25, crouch: 0.15 }, // attitude
+  { sway: 0.45, twerk: 0.55, roll: 0.75, arm: 1.25, arch: 0.90, leg: 0.85, split: 0.35, crouch: 0.45 }, // bow pose
 ];
 
 const clamp = (v: number, lo: number, hi: number): number =>
