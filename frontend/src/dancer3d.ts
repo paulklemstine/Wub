@@ -2,7 +2,7 @@
 // RaveDancer3D: a real rigged 3D woman dancing centre stage, rendered as a
 // neon outline (inverted hulls over a black occluding body) so she matches
 // the 2D Rave Dancer aesthetic. She wears the Wub creature's own animated
-// eyes and mouth as a live face billboard, gold star pasties, devil/angel
+// eyes and mouth as a live face billboard, devil/angel props, and dances
 // props, and dances a procedural beat-driven groove (hips sway, body rolls,
 // arm waves, shimmies, kick-steps cycled as moves) plus beat-pulse bounce.
 // Procedural deltas compose on top of each model's own bind pose, so every
@@ -159,19 +159,6 @@ function inflatedGeo(
   return g;
 }
 
-function starShape(outer: number, inner: number): THREE.Shape {  const shape = new THREE.Shape();
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2 - Math.PI / 2;
-    const r = k % 2 === 0 ? outer : inner;
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (k === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  return shape;
-}
-
 interface GltfBundle {
   scene: THREE.Group;
   clips: THREE.AnimationClip[];
@@ -187,6 +174,10 @@ export class RaveDancer3D {
 
   private faceCanvas: HTMLCanvasElement | null = null;
   private faceTexture: THREE.CanvasTexture | null = null;
+  // Where the creature's face was painted inside its canvas (normalised
+  // coords + draw scale). The plane counter-shifts by the drift each frame
+  // so the eyes/mouth stay glued to the head bone instead of sliding around.
+  private faceAnchor: { x: number; y: number; scale: number } | null = null;
 
   private registry: Dancer3DRegistry | null = null;
   private loader = new GLTFLoader();
@@ -211,8 +202,6 @@ export class RaveDancer3D {
   // Breast jiggle: underdamped vertical springs pumped by each kick.
   private jiggle = 0;
   private jiggleV = 0;
-  private pastyJ = 0;
-  private pastyV = 0;
 
   private propGroup: THREE.Group | null = null;
   private facePlane: THREE.Mesh | null = null;
@@ -257,6 +246,11 @@ export class RaveDancer3D {
       this.faceTexture.dispose();
       this.faceTexture = null;
     }
+  }
+
+  /** Per-frame face location inside the face canvas (same anchor the 2D duo uses). */
+  public setFaceAnchor(anchor: { x: number; y: number; scale: number } | null): void {
+    this.faceAnchor = anchor;
   }
 
   public setVisible(on: boolean): void {
@@ -465,12 +459,6 @@ export class RaveDancer3D {
     this.propGroup = props;
 
     const h = this.modelHeight;
-    const gold = new THREE.MeshBasicMaterial({ color: "#ffd76a", side: THREE.DoubleSide, transparent: true, opacity: 0.95 });
-    for (const sd of [-1, 1]) {
-      const star = new THREE.Mesh(new THREE.ShapeGeometry(starShape(0.030 * h, 0.014 * h)), gold);
-      star.name = `pastie${sd < 0 ? "L" : "R"}`;
-      props.add(star);
-    }
 
     if (this.variant === "devil") {
       this.tailSegs = [];
@@ -642,18 +630,12 @@ export class RaveDancer3D {
     const glowTarget = 0.25 + 0.75 * env.mix;
     this.glow += (glowTarget - this.glow) * Math.min(1, step * 6);
 
-    // Breast jiggle: each kick pumps two underdamped vertical springs —
-    // a slow heavy one on the chest bone, a quicker one on the pasties.
-    if (rising) {
-      this.jiggleV += 2.6;
-      this.pastyV += 3.4;
-    }
+    // Breast jiggle: each kick pumps an underdamped vertical spring on the
+    // chest bone so the bust bounces a beat behind the body.
+    if (rising) this.jiggleV += 2.6;
     this.jiggleV += (-140 * this.jiggle - 9 * this.jiggleV) * step;
     this.jiggle += this.jiggleV * step;
-    this.pastyV += (-180 * this.pastyJ - 7 * this.pastyV) * step;
-    this.pastyJ += this.pastyV * step;
     this.jiggle = Math.max(-0.3, Math.min(0.3, this.jiggle));
-    this.pastyJ = Math.max(-0.3, Math.min(0.3, this.pastyJ));
 
     // Procedural groove: relative offsets on the bind pose (never folds).
     this.applyGroove(env, bpm);
@@ -670,43 +652,34 @@ export class RaveDancer3D {
     this.camRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
     this.camUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
     this.camera.getWorldDirection(this.tmpPos);
-    const fwdX = this.tmpPos.x;
-    const fwdY = this.tmpPos.y;
-    const fwdZ = this.tmpPos.z;
-    const fwd = new THREE.Vector3(fwdX, fwdY, fwdZ);
+    const fwd = new THREE.Vector3(this.tmpPos.x, this.tmpPos.y, this.tmpPos.z);
     const camRight = this.camRight;
     const camUp = this.camUp;
-    const place = (obj: THREE.Object3D | null, bone: string, rx: number, uy: number, fw: number) => {
-      if (!obj) return;
-      if (!this.boneWorld(bone, this.tmpPos)) { obj.visible = false; return; }
-      obj.visible = true;
-      obj.position.copy(this.tmpPos)
-        .addScaledVector(camRight, rx * h)
-        .addScaledVector(camUp, uy * h)
-        // NOTE: fwd points from the camera into the scene, so a positive fw
-        // offset must go AGAINST fwd to sit between the bone and the viewer.
-        .addScaledVector(fwd, -fw * h);
-      if (this.camera) obj.quaternion.copy(this.camera.quaternion);
-    };
 
-    if (this.facePlane && this.faceTexture && this.boneWorld("head", this.tmpPos)) {
+    if (this.facePlane && this.faceTexture && this.boneWorld("head", this.tmpPos) && this.camera) {
       const headPos = this.tmpPos.clone();
       this.tmpPos.copy(this.camera.position).sub(headPos).normalize();
-      this.facePlane.position.copy(headPos).addScaledVector(this.tmpPos, 0.10 * h);
+      // Eye-level anchor: a touch above the head joint, pushed toward the
+      // viewer so the billboard floats just off the face.
+      const planeW = 0.30 * h;
+      const planeH = 0.24 * h;
+      this.facePlane.position.copy(headPos)
+        .addScaledVector(camUp, 0.02 * h)
+        .addScaledVector(this.tmpPos, 0.10 * h);
+      // The face drifts around its canvas; counter-shift the plane so the
+      // painted eyes/mouth stay glued to the anchor point.
+      const fa = this.faceAnchor;
+      if (fa) {
+        this.facePlane.position
+          .addScaledVector(camRight, -(fa.x - 0.5) * planeW)
+          .addScaledVector(camUp, (fa.y - 0.5) * planeH);
+      }
       this.facePlane.quaternion.copy(this.camera.quaternion);
       this.faceTexture.needsUpdate = true;
     }
 
     const chest = this.bones.get("chest") ? "chest" : "spine";
     const hips = this.bones.get("hips") ? "hips" : "spine";
-    for (const child of this.propGroup.children) {
-      if (child.name === "pastieL") place(child, chest, -0.058, 0.10, 0.10);
-      else if (child.name === "pastieR") place(child, chest, 0.058, 0.10, 0.10);
-      // Pasties ride the jiggle spring with extra lag so the bust bounces.
-      if (child.name === "pastieL" || child.name === "pastieR") {
-        child.position.y += this.pastyJ * 0.04 * h;
-      }
-    }
     if (this.variant === "devil") {
       const tailRoot = this.propGroup.getObjectByName("tailRoot");
       if (tailRoot && this.boneWorld(hips, this.tmpPos)) {

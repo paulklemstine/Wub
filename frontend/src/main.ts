@@ -2719,6 +2719,10 @@ class WubApp {
       const d3Bass = this.analyserLevel("bass");
       const d3Vocals = this.analyserLevel("vocals");
       const d3Other = this.analyserLevel("other");
+      // Keep the Wub eyes/mouth glued to the model's head: same live anchor
+      // the face was painted with.
+      const faceAnchor3D = this.tamagotchi !== null ? this.tamagotchi.getFaceAnchor() : null;
+      if (faceAnchor3D !== null) this.raveDancer3D.setFaceAnchor(faceAnchor3D);
       this.raveDancer3D.update(
         {
           drums: d3Drums,
