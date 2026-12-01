@@ -508,11 +508,22 @@ export class RaveDancer3D {
         mesh.geometry.computeBoundingBox();
         bbox.expandByObject(mesh);
       }
-      const center = bbox.getCenter(new THREE.Vector3());
       const size = bbox.getSize(new THREE.Vector3());
       this.modelHeight = Math.max(0.5, size.y);
       this.baseY = -bbox.min.y;
       group.position.y = this.baseY;
+      // Re-measure AFTER grounding the group: the camera must frame where
+      // the body actually stands, not the pre-shift bind bounds. Rigs whose
+      // origin sits below their feet (ponytail min.y=-772) otherwise ride
+      // high and clip out of frame.
+      group.updateMatrixWorld(true);
+      bbox.makeEmpty();
+      for (const mesh of meshes) {
+        mesh.updateWorldMatrix(true, false);
+        bbox.expandByObject(mesh);
+      }
+      const grounded = bbox.getCenter(new THREE.Vector3());
+      const groundedSize = bbox.getSize(new THREE.Vector3());
       // Neon rim in model units: 0.06u reads right on a ~2.6u rig but is
       // subpixel on centimeter exports (0.06u on a 1162u rig), leaving them
       // as flat black silhouettes. Scale it with the rig.
@@ -554,9 +565,9 @@ export class RaveDancer3D {
         }
       }
 
-      const dist = Math.max(1.6, size.length() * 1.9);
-      this.camera.position.set(center.x, center.y + size.y * 0.06, center.z + dist);
-      this.camera.lookAt(center.x, center.y, center.z);
+      const dist = Math.max(1.6, groundedSize.length() * 1.9);
+      this.camera.position.set(grounded.x, grounded.y + groundedSize.y * 0.06, grounded.z + dist);
+      this.camera.lookAt(grounded.x, grounded.y, grounded.z);
       // Fit the depth planes to the framed model. Authoring units vary
       // wildly (mannequin ~2.6u vs centimeter exports ~1162u tall): at a
       // fixed far=60 the big rigs sit ~2000u out, fully clipped — a blank
