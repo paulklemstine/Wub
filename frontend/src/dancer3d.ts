@@ -783,10 +783,12 @@ export class RaveDancer3D {
     const sw = Math.sin(half);
     const swQ = Math.sin(half + Math.PI / 2);
     const move = Math.floor((t * beatHz) / 8) % 8;
-    // Ease all move parameters toward the current move's targets.
+    // Ease all move parameters toward the current move's targets. The ease
+    // is deliberately slow (full melt over ~2 bars) so moves roll into
+    // each other with no snapping — one continuous phrase.
     const tgt = RaveDancer3D.GROOVE_MOVES[move];
     const g = this.grooveM;
-    const k = Math.min(1, step * 2.2);
+    const k = Math.min(1, step * 1.1);
     g.base += (tgt[0] - g.base) * k;
     g.wave += (tgt[1] - g.wave) * k;
     g.hz += (tgt[2] - g.hz) * k;

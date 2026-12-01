@@ -1184,8 +1184,8 @@ export class TamagotchiAvatar {
 
     // 9. BIG EXPRESSIVE ANIME WAVEFORM EYES
     // -------------------------------------------------------------------------
-    const eyeSpacing = 30 * scaleX;
-    const eyeY = cy - 22 * scaleY;
+    const eyeSpacing = 34 * scaleX;
+    const eyeY = cy - 32 * scaleY;
     const leftEyeX = cx - eyeSpacing;
     const rightEyeX = cx + eyeSpacing;
 
@@ -1230,7 +1230,7 @@ export class TamagotchiAvatar {
     const lmActive = Boolean(lm?.active);
     const liveArt = lm?.rawArt ?? lm?.art;
     const liveTract = lm?.rawTract ?? lm?.tract;
-    const mouthY = cy + 26 * scaleY
+    const mouthY = cy + 30 * scaleY
       // Pitch lift: higher F0 rides the mouth up a touch (subtle, ±2px).
       + (this.vocalF0Hz > 0
         ? Math.max(-0.35, Math.min(0.55, (this.vocalF0Hz - 220) / 700)) * 3.0 * scaleY
@@ -1255,7 +1255,7 @@ export class TamagotchiAvatar {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.translate(cx, mouthY);
-    ctx.scale(1.45, 1.45);
+    ctx.scale(3.5, 3.5);
     ctx.translate(-cx, -mouthY);
 
     const buildLipColors = (): { top: string; mid: string; shade: string; bot: string; liner: string } => {
@@ -2032,8 +2032,8 @@ export class TamagotchiAvatar {
     // -------------------------------------------------------------------------
     // 9. BIG EXPRESSIVE ANIME WAVEFORM EYES
     // -------------------------------------------------------------------------
-    const eyeSpacing = 30 * scaleX;
-    const eyeY = cy - 22 * scaleY;
+    const eyeSpacing = 34 * scaleX;
+    const eyeY = cy - 32 * scaleY;
     const leftEyeX = cx - eyeSpacing;
     const rightEyeX = cx + eyeSpacing;
 
@@ -2103,7 +2103,7 @@ export class TamagotchiAvatar {
     const lmActive = Boolean(lm?.active);
     const liveArt = lm?.rawArt ?? lm?.art;
     const liveTract = lm?.rawTract ?? lm?.tract;
-    const mouthY = cy + 26 * scaleY
+    const mouthY = cy + 30 * scaleY
       // Pitch lift: higher F0 rides the mouth up a touch (subtle, ±2px).
       + (this.vocalF0Hz > 0
         ? Math.max(-0.35, Math.min(0.55, (this.vocalF0Hz - 220) / 700)) * 3.0 * scaleY
@@ -2128,7 +2128,7 @@ export class TamagotchiAvatar {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.translate(cx, mouthY);
-    ctx.scale(1.45, 1.45);
+    ctx.scale(3.5, 3.5);
     ctx.translate(-cx, -mouthY);
 
     const buildLipColors = (): { top: string; mid: string; shade: string; bot: string; liner: string } => {
