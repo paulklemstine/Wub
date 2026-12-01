@@ -21,6 +21,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MocapDriver } from "./mocap";
+import { VERSION_INFO } from "./version";
 
 /** Per-frame audio analysis driving the dancer. */
 export interface RaveDancerEnv {
@@ -337,7 +338,9 @@ export class RaveDancer3D {
     if (this.registry) return this.registry.models;
     const base = import.meta.env.BASE_URL;
     try {
-      const res = await fetch(`${base}models/dancers/registry.json`);
+      // Cache-bust: the cast changes most deploys and Pages/CDN edge caches
+      // are sticky; without this the dropdown can show a stale lineup.
+      const res = await fetch(`${base}models/dancers/registry.json?v=${VERSION_INFO.build}`);
       if (res.ok) {
         const reg = (await res.json()) as Dancer3DRegistry;
         if (reg && Array.isArray(reg.models) && reg.models.length > 0) {
