@@ -10,9 +10,9 @@
 // rig stays sane no matter its rest pose.
 //
 // Models (all open-licensed, see registry.json):
-//   tanktop / reddress / casual / street / greendress ... CC0 by Quaternius
 //   mannequin ........................................ CC-BY 3.0 by J-Toastie
-//   dance source ..................................... three.js example asset
+//   (+ more Mixamo-rigged women — registry.json is the source of truth)
+//   dance source ..................................... Mixamo (Adobe), in-app use
 // If WebGL or a model fails, the caller falls back to the 2D RaveDancer.
 // -----------------------------------------------------------------------------
 
@@ -58,11 +58,6 @@ interface Dancer3DRegistry {
 }
 
 const FALLBACK_MODELS: Dancer3DModelDef[] = [
-  { id: "tanktop", label: "TANK TOP", file: "models/dancers/tanktop.glb", license: "CC0 by Quaternius" },
-  { id: "reddress", label: "RED DRESS", file: "models/dancers/reddress.glb", license: "CC0 by Quaternius" },
-  { id: "casual", label: "CASUAL", file: "models/dancers/casual.glb", license: "CC0 by Quaternius" },
-  { id: "street", label: "STREET", file: "models/dancers/street.glb", license: "CC0 by Quaternius" },
-  { id: "greendress", label: "GREEN DRESS", file: "models/dancers/greendress.glb", license: "CC0 by Quaternius", altClips: ["Kick_Left", "Kick_Right", "Wave"] },
   { id: "mannequin", label: "MANNEQUIN", file: "models/dancers/mannequin.glb", license: "CC-BY 3.0 by J-Toastie", credit: "Animated Character Base by J-Toastie, CC-BY 3.0", rig: "mixamo" },
 ];
 
@@ -236,9 +231,13 @@ export class RaveDancer3D {
   private mocapLoad: Promise<boolean> | null = null;
   private mocapClip: string | null = null;
   private mocapWeight = 0;
-  // Move index (0-7) -> library clip id, built from registry.json so the
-  // repertoire grows with data, not code.
-  private clipForMove: string[] = [...MOCAP_BY_MOVE];
+  // Move index (0-7) -> list of library clip ids, built from registry.json
+  // so the repertoire grows with data, not code. Each revisit of a move
+  // advances to the next clip in its list (round-robin), so a deep library
+  // keeps the routine fresh instead of replaying one take per move.
+  private clipForMove: string[][] = MOCAP_BY_MOVE.map((id) => [id]);
+  private moveVisits: number[] = new Array(8).fill(0);
+  private lastMove = -1;
   private modelHeight = 1.7;
   private baseY = 0;
   private ready = false;
@@ -616,15 +615,15 @@ export class RaveDancer3D {
 
   /** Derive the 8-move program from the registry clip library. */
   private buildMoveMap(clips: DancerClipDef[]): void {
-    const map: string[] = new Array(8).fill("");
+    const map: string[][] = Array.from({ length: 8 }, () => [] as string[]);
     for (const c of clips) {
       for (const m of c.moves || []) {
-        if (Number.isInteger(m) && m >= 0 && m < 8 && !map[m]) map[m] = c.id;
+        if (Number.isInteger(m) && m >= 0 && m < 8 && !map[m].includes(c.id)) map[m].push(c.id);
       }
     }
     // Any move the library doesn't cover keeps the fallback choreography.
     for (let i = 0; i < 8; i++) {
-      if (!map[i]) map[i] = MOCAP_BY_MOVE[i];
+      if (map[i].length === 0) map[i] = [MOCAP_BY_MOVE[i]];
     }
     this.clipForMove = map;
   }
@@ -1174,7 +1173,15 @@ export class RaveDancer3D {
    */
   private applyMocap(step: number, move: number): void {
     if (!this.mocap) return;
-    const wantId = this.clipForMove[move % this.clipForMove.length] || null;
+    const m = ((move % 8) + 8) % 8;
+    // First frame of each move visit steps the rotation forward, so moves
+    // with several clips play a different take every time they come around.
+    if (m !== this.lastMove) {
+      this.lastMove = m;
+      this.moveVisits[m]++;
+    }
+    const list = this.clipForMove[m] || [];
+    const wantId = list.length > 0 ? list[(this.moveVisits[m] - 1) % list.length] : null;
     if (wantId !== this.mocapClip) {
       this.mocapClip = wantId;
       if (wantId) this.mocap.play(wantId);

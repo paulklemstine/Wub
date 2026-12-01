@@ -1,42 +1,6 @@
 {
   "models": [
     {
-      "id": "tanktop",
-      "label": "TANK TOP",
-      "file": "models/dancers/tanktop.glb",
-      "license": "CC0 by Quaternius",
-      "dance": "retarget:samba"
-    },
-    {
-      "id": "reddress",
-      "label": "RED DRESS",
-      "file": "models/dancers/reddress.glb",
-      "license": "CC0 by Quaternius",
-      "dance": "retarget:samba"
-    },
-    {
-      "id": "casual",
-      "label": "CASUAL",
-      "file": "models/dancers/casual.glb",
-      "license": "CC0 by Quaternius",
-      "dance": "retarget:samba"
-    },
-    {
-      "id": "street",
-      "label": "STREET",
-      "file": "models/dancers/street.glb",
-      "license": "CC0 by Quaternius",
-      "dance": "retarget:samba"
-    },
-    {
-      "id": "greendress",
-      "label": "GREEN DRESS",
-      "file": "models/dancers/greendress.glb",
-      "license": "CC0 by Quaternius",
-      "dance": "retarget:samba",
-      "altClips": ["Kick_Left", "Kick_Right", "Wave"]
-    },
-    {
       "id": "mannequin",
       "label": "MANNEQUIN",
       "file": "models/dancers/mannequin.glb",
@@ -51,6 +15,22 @@
     { "id": "belly", "file": "models/dancers/mx_belly.glb", "source": "Mixamo (Adobe), in-app use", "moves": [5] },
     { "id": "salsa", "file": "models/dancers/mx_salsa.glb", "source": "Mixamo (Adobe), in-app use", "moves": [0, 4] },
     { "id": "samba", "file": "models/dancers/mx_samba.glb", "source": "Mixamo (Adobe), in-app use", "moves": [1, 6] },
-    { "id": "sexywalk", "file": "models/dancers/mx_sexywalk.glb", "source": "Mixamo (Adobe), in-app use", "moves": [2] }
+    { "id": "sexywalk", "file": "models/dancers/mx_sexywalk.glb", "source": "Mixamo (Adobe), in-app use", "moves": [2] },
+    { "id": "twirl", "file": "models/dancers/mx_twirl.glb", "source": "Mixamo (Adobe), in-app use", "moves": [0] },
+    { "id": "salsastep", "file": "models/dancers/mx_salsastep.glb", "source": "Mixamo (Adobe), in-app use", "moves": [0] },
+    { "id": "parade", "file": "models/dancers/mx_parade.glb", "source": "Mixamo (Adobe), in-app use", "moves": [1] },
+    { "id": "rumba", "file": "models/dancers/mx_rumba.glb", "source": "Mixamo (Adobe), in-app use", "moves": [1] },
+    { "id": "shuffle", "file": "models/dancers/mx_shuffle.glb", "source": "Mixamo (Adobe), in-app use", "moves": [2] },
+    { "id": "house", "file": "models/dancers/mx_house.glb", "source": "Mixamo (Adobe), in-app use", "moves": [2] },
+    { "id": "hiphop", "file": "models/dancers/mx_hiphop.glb", "source": "Mixamo (Adobe), in-app use", "moves": [3] },
+    { "id": "booty", "file": "models/dancers/mx_booty.glb", "source": "Mixamo (Adobe), in-app use", "moves": [3] },
+    { "id": "moonwalk", "file": "models/dancers/mx_moonwalk.glb", "source": "Mixamo (Adobe), in-app use", "moves": [4] },
+    { "id": "robot", "file": "models/dancers/mx_robot.glb", "source": "Mixamo (Adobe), in-app use", "moves": [4] },
+    { "id": "belly2", "file": "models/dancers/mx_belly2.glb", "source": "Mixamo (Adobe), in-app use", "moves": [5] },
+    { "id": "macarena", "file": "models/dancers/mx_macarena.glb", "source": "Mixamo (Adobe), in-app use", "moves": [5] },
+    { "id": "charleston", "file": "models/dancers/mx_charleston.glb", "source": "Mixamo (Adobe), in-app use", "moves": [6] },
+    { "id": "uprock", "file": "models/dancers/mx_uprock.glb", "source": "Mixamo (Adobe), in-app use", "moves": [6] },
+    { "id": "tut", "file": "models/dancers/mx_tut.glb", "source": "Mixamo (Adobe), in-app use", "moves": [7] },
+    { "id": "runningman", "file": "models/dancers/mx_runningman.glb", "source": "Mixamo (Adobe), in-app use", "moves": [7] }
   ]
 }
