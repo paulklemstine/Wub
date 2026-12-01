@@ -370,6 +370,25 @@ export class RaveDancer3D {
     });
   }
 
+  /** Occlusion A/B for depth reports (?depth=off): disable depth testing
+   * on the opaque dancer mats so far draws over near, reproducing the
+   * reported symptom on demand. Default off; never affects normal loads. */
+  private applyDepthDebug(): void {
+    try {
+      const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("depth") : null;
+      if (q !== "off" || !this.model) return;
+      this.model.traverse((o: THREE.Object3D) => {
+        const mesh = o as THREE.Mesh;
+        const mm = mesh.material as THREE.MeshBasicMaterial | undefined;
+        if ((mesh as unknown as { isMesh?: boolean }).isMesh && mm && !mm.transparent) {
+          mm.depthFunc = THREE.AlwaysDepth;
+        }
+      });
+    } catch {
+      // Debug-only path; never break model loads.
+    }
+  }
+
   private findSkinned(root: THREE.Object3D): THREE.SkinnedMesh | null {
     let found: THREE.SkinnedMesh | null = null;
     root.traverse((o: THREE.Object3D) => {
@@ -519,6 +538,7 @@ export class RaveDancer3D {
       }
 
       this.buildProps(group);
+      this.applyDepthDebug();
       this.ready = true;
       return true;
     } catch {
