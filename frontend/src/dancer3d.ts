@@ -653,15 +653,23 @@ export class RaveDancer3D {
   /**
    * Rest-pose calibration: Quaternius arms hang down (A-pose) while Mixamo
    * rests stick out, so raw deltas systematically under-raise the arms
-   * (verified: same take, mannequin overhead vs tanktop at sides). Set
-   * each arm bone's bind world orientation to the source's bind world
+   * (verified: same take, mannequin overhead vs tanktop at sides; measured
+   * tanktop arm binds 97-178deg off source, mannequin 3-21deg). Set each
+   * arm bone's bind world orientation to the source's bind world
    * orientation (parent-relative recompute), so the same relative deltas
-   * land where the choreography points. Top-down, per-bone 12-degree
-   * dead band with an 80-degree sanity cap; aligned rigs are untouched.
-   * Legs/torso/head are left alone (verified near-identical or working).
+   * land where the choreography points. Unconditional: top-down order plus
+   * a matrix-world refresh after every bone makes it self-stabilizing, so
+   * no dead band or sanity cap is needed (the old 12-80deg gate skipped
+   * exactly the bones that needed it). Legs/torso/head are left alone
+   * (verified near-identical: 0-12deg).
    */
   private calibrateRestPose(defs: { slot: string; target: THREE.Bone; source: THREE.Object3D }[]): void {
     if (!this.mocap || !this.model) return;
+    // Opt-out for A/B harnesses: ?cal=off (or ?nocal=1) skips calibration.
+    try {
+      const q = typeof location !== "undefined" ? new URLSearchParams(location.search) : null;
+      if (q && (q.get("cal") === "off" || q.get("nocal") === "1")) return;
+    } catch { /* no URL (harness worker): calibrate normally */ }
     const bySlot = new Map(defs.map((d) => [d.slot, d]));
     // Arm chain, parent first (a fixed shoulder also fixes what hangs off it).
     const slots = ["shoulderL", "upperarmL", "lowerarmL", "handL", "shoulderR", "upperarmR", "lowerarmR", "handR"];
@@ -674,7 +682,8 @@ export class RaveDancer3D {
       tb.updateWorldMatrix(true, false);
       const curW = tb.getWorldQuaternion(new THREE.Quaternion());
       const ang = curW.angleTo(wantW);
-      if (!isFinite(ang) || ang < 0.21 || ang > 1.4) continue;
+      if (!isFinite(ang)) continue;
+      if (ang < 1e-6) continue;
       const parent = tb.parent;
       const parentW = parent ? parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
       tb.quaternion.copy(parentW.clone().invert().multiply(wantW));
