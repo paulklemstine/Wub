@@ -1184,7 +1184,7 @@ export class TamagotchiAvatar {
 
     // 9. BIG EXPRESSIVE ANIME WAVEFORM EYES
     // -------------------------------------------------------------------------
-    const eyeSpacing = 34 * scaleX;
+    const eyeSpacing = (34 + Math.min(3.5, bassLevel * 3.8)) * scaleX;
     const eyeY = cy - 32 * scaleY;
     const leftEyeX = cx - eyeSpacing;
     const rightEyeX = cx + eyeSpacing;
@@ -2032,7 +2032,7 @@ export class TamagotchiAvatar {
     // -------------------------------------------------------------------------
     // 9. BIG EXPRESSIVE ANIME WAVEFORM EYES
     // -------------------------------------------------------------------------
-    const eyeSpacing = 34 * scaleX;
+    const eyeSpacing = (34 + Math.min(3.5, bassLevel * 3.8)) * scaleX;
     const eyeY = cy - 32 * scaleY;
     const leftEyeX = cx - eyeSpacing;
     const rightEyeX = cx + eyeSpacing;
