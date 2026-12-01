@@ -653,51 +653,31 @@ export class RaveDancer3D {
   /**
    * Rest-pose calibration: Quaternius arms hang down (A-pose) while Mixamo
    * rests stick out, so raw deltas systematically under-raise the arms
-   * (verified: same take, mannequin overhead vs tanktop at sides). Swing
-   * each arm bone's bind toward the source rest direction with a minimal
-   * (twist-free) rotation. Top-down with re-measurement, so inherited
-   * fixes cascade and aligned rigs are untouched. Legs/torso/head are
-   * left alone (verified near-identical or working).
+   * (verified: same take, mannequin overhead vs tanktop at sides). Set
+   * each arm bone's bind world orientation to the source's bind world
+   * orientation (parent-relative recompute), so the same relative deltas
+   * land where the choreography points. Top-down, per-bone 12-degree
+   * dead band with an 80-degree sanity cap; aligned rigs are untouched.
+   * Legs/torso/head are left alone (verified near-identical or working).
    */
   private calibrateRestPose(defs: { slot: string; target: THREE.Bone; source: THREE.Object3D }[]): void {
     if (!this.mocap || !this.model) return;
     const bySlot = new Map(defs.map((d) => [d.slot, d]));
-    // [bone slot, child slot defining its rest direction], parent-first.
-    const chains: Array<[string, string]> = [
-      ["shoulderL", "upperarmL"], ["shoulderR", "upperarmR"],
-      ["upperarmL", "lowerarmL"], ["upperarmR", "lowerarmR"],
-      ["lowerarmL", "handL"], ["lowerarmR", "handR"],
-    ];
-    for (const [slot, childSlot] of chains) {
+    // Arm chain, parent first (a fixed shoulder also fixes what hangs off it).
+    const slots = ["shoulderL", "upperarmL", "lowerarmL", "handL", "shoulderR", "upperarmR", "lowerarmR", "handR"];
+    for (const slot of slots) {
       const tb = this.bones.get(slot);
-      const cb = this.bones.get(childSlot);
       const sd = bySlot.get(slot);
-      const cd = bySlot.get(childSlot);
-      if (!tb || !cb || !sd || !cd) continue;
-      const sp = this.mocap.bindPosOf(sd.source);
-      const sc = this.mocap.bindPosOf(cd.source);
-      if (!sp || !sc) continue;
+      if (!tb || !sd || !sd.source) continue;
+      const wantW = this.mocap.bindQuatOf(sd.source);
+      if (!wantW) continue;
       tb.updateWorldMatrix(true, false);
-      const pb = new THREE.Vector3();
-      const pc = new THREE.Vector3();
-      tb.getWorldPosition(pb);
-      cb.getWorldPosition(pc);
-      const cur = pc.sub(pb);
-      if (cur.lengthSq() < 1e-12) continue;
-      cur.normalize();
-      const want = sc.sub(sp);
-      if (want.lengthSq() < 1e-12) continue;
-      want.normalize();
-      const ang = cur.angleTo(want);
+      const curW = tb.getWorldQuaternion(new THREE.Quaternion());
+      const ang = curW.angleTo(wantW);
       if (!isFinite(ang) || ang < 0.21 || ang > 1.4) continue;
-      const axis = new THREE.Vector3().crossVectors(cur, want);
-      if (axis.lengthSq() < 1e-8) continue;
-      axis.normalize();
-      const R = new THREE.Quaternion().setFromAxisAngle(axis, ang);
-      const par = tb.parent;
-      const parentW = par ? par.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
-      const inv = parentW.clone().invert();
-      tb.quaternion.copy(inv.multiply(R).multiply(parentW).multiply(tb.quaternion.clone()));
+      const parent = tb.parent;
+      const parentW = parent ? parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+      tb.quaternion.copy(parentW.clone().invert().multiply(wantW));
       this.model.updateMatrixWorld(true);
     }
   }

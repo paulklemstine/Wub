@@ -46,9 +46,9 @@ export class MocapDriver {
   private sourceRoot: THREE.Object3D | null = null;
   private slots: SlotRuntime[] = [];
   private bySlot = new Map<string, SlotRuntime>();
-  /** Source bind-pose world positions (captured at load, before any mixer
-   * motion), for rest-pose calibration lookups. */
-  private srcBindPos = new Map<THREE.Object3D, THREE.Vector3>();
+  /** Source bind-pose world orientations (captured at load, before any
+   * mixer motion), for rest-pose calibration lookups. */
+  private srcBindQuat = new Map<THREE.Object3D, THREE.Quaternion>();
   private current: string | null = null;
   private fade: { old: THREE.AnimationAction; t: number; dur: number } | null = null;
   private tmpA = new THREE.Quaternion();
@@ -73,11 +73,11 @@ export class MocapDriver {
     }
     if (!this.sourceRoot || clips.length === 0) return [];
     this.sourceRoot.updateMatrixWorld(true);
-    // Freeze the source bind pose (joint world positions) before the mixer
-    // ever moves anything; the target rig calibrates against these.
-    this.srcBindPos.clear();
+    // Freeze the source bind pose (world orientations) before the mixer ever
+    // moves anything; the target rig calibrates against these.
+    this.srcBindQuat.clear();
     this.sourceRoot.traverse((o) => {
-      this.srcBindPos.set(o, o.getWorldPosition(new THREE.Vector3()));
+      this.srcBindQuat.set(o, o.getWorldQuaternion(new THREE.Quaternion()));
     });
     this.mixer = new THREE.AnimationMixer(this.sourceRoot);
     const ids: string[] = [];
@@ -100,10 +100,10 @@ export class MocapDriver {
     return [...this.actions.keys()];
   }
 
-  /** Source bind-pose world position of a node (clone), or null. */
-  bindPosOf(o: THREE.Object3D): THREE.Vector3 | null {
-    const p = this.srcBindPos.get(o);
-    return p ? p.clone() : null;
+  /** Source bind-pose world orientation of a node (clone), or null. */
+  bindQuatOf(o: THREE.Object3D): THREE.Quaternion | null {
+    const q = this.srcBindQuat.get(o);
+    return q ? q.clone() : null;
   }
 
   /** Source-rig nodes for name matching (plain Object3D hierarchy is fine). */
