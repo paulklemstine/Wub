@@ -10,9 +10,9 @@
 // rig stays sane no matter its rest pose.
 //
 // Models (all open-licensed, see registry.json):
-//   mannequin ........................................ CC-BY 3.0 by J-Toastie
-//   (+ more Mixamo-rigged women — registry.json is the source of truth)
-//   dance source ..................................... Mixamo (Adobe), in-app use
+//   mannequin ........................... CC-BY 3.0 by J-Toastie (male base)
+//   ponytail / bgirl / clover ........... CC0 / CC-BY women, Mixamo rigs
+//   dance source ........................ Mixamo (Adobe), in-app use
 // If WebGL or a model fails, the caller falls back to the 2D RaveDancer.
 // -----------------------------------------------------------------------------
 
@@ -59,6 +59,9 @@ interface Dancer3DRegistry {
 
 const FALLBACK_MODELS: Dancer3DModelDef[] = [
   { id: "mannequin", label: "MANNEQUIN", file: "models/dancers/mannequin.glb", license: "CC-BY 3.0 by J-Toastie", credit: "Animated Character Base by J-Toastie, CC-BY 3.0", rig: "mixamo" },
+  { id: "ponytail", label: "PONYTAIL", file: "models/dancers/ponytail.glb", license: "CC0 1.0 by The-Wild-Dodo", credit: "The-Wild-Dodo (CC0 1.0, attribution not required)", rig: "mixamo" },
+  { id: "bgirl", label: "B-GIRL", file: "models/dancers/bgirl.glb", license: "CC-BY 3.0 by fbsomega", credit: "Hip Hop Dancing by fbsomega, CC-BY 3.0", rig: "mixamo" },
+  { id: "clover", label: "CLOVER", file: "models/dancers/clover.glb", license: "CC-BY 4.0 by Brett Post", credit: "Stylized Low Poly Character by Brett Post, CC-BY 4.0", rig: "mixamo" },
 ];
 
 // Library of real Mixamo dances, played through relative-motion
