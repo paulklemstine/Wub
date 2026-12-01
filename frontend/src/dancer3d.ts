@@ -213,6 +213,10 @@ export class RaveDancer3D {
   private faceFwdL = new THREE.Vector3(0, 0, 1);
   private faceUpL = new THREE.Vector3(0, 1, 0);
   private faceMat: THREE.MeshBasicMaterial | null = null;
+  // Kill-switch for the face billboard (depth-layering under review):
+  // creation and per-frame updates honour it; attach/setter plumbing stays
+  // live so restoring is a one-line flip.
+  private showFace = false;
 
   private registry: Dancer3DRegistry | null = null;
   private loader = new GLTFLoader();
@@ -634,7 +638,7 @@ export class RaveDancer3D {
       this.faceUpL.set(0, 1, 0).applyQuaternion(this.tmpQ);
     }
 
-    if (this.faceCanvas) {
+    if (this.showFace && this.faceCanvas) {
       this.faceTexture = new THREE.CanvasTexture(this.faceCanvas);
       this.faceTexture.colorSpace = THREE.SRGBColorSpace;
       const faceMat = new THREE.MeshBasicMaterial({ map: this.faceTexture, transparent: true, depthTest: true });
@@ -1138,7 +1142,7 @@ export class RaveDancer3D {
     const camRight = this.camRight;
     const camUp = this.camUp;
 
-    if (this.facePlane && this.faceTexture && this.faceMat && this.boneWorld("head", this.tmpPos) && this.camera) {
+    if (this.showFace && this.facePlane && this.faceTexture && this.faceMat && this.boneWorld("head", this.tmpPos) && this.camera) {
       const headBone = this.bones.get("head");
       if (headBone) {
         const headPos = this.tmpPos.clone();
