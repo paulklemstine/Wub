@@ -499,6 +499,24 @@ export class RaveDancer3D {
       // (param absent) keeps the black occluder + neon hull look.
       const rawMesh = typeof location !== "undefined"
         && new URLSearchParams(location.search).get("outline") === "0";
+      this.bones = this.findBones(group);
+      // Measure the BODY first (before hulls inflate the bounds): height
+      // drives the neon rim weight and the camera fit below.
+      const bbox = new THREE.Box3();
+      for (const mesh of meshes) {
+        mesh.updateWorldMatrix(true, false);
+        mesh.geometry.computeBoundingBox();
+        bbox.expandByObject(mesh);
+      }
+      const center = bbox.getCenter(new THREE.Vector3());
+      const size = bbox.getSize(new THREE.Vector3());
+      this.modelHeight = Math.max(0.5, size.y);
+      this.baseY = -bbox.min.y;
+      group.position.y = this.baseY;
+      // Neon rim in model units: 0.06u reads right on a ~2.6u rig but is
+      // subpixel on centimeter exports (0.06u on a 1162u rig), leaving them
+      // as flat black silhouettes. Scale it with the rig.
+      const rimWorld = 0.06 * (this.modelHeight / 2.6);
       for (const mesh of meshes) {
         mesh.frustumCulled = false;
         mesh.renderOrder = 1;
@@ -511,7 +529,7 @@ export class RaveDancer3D {
         // A single opaque neon shell: one crisp line around the silhouette.
         // (An extra additive halo pass was tried — it reads as a second,
         // offset outline, so it stays out.)
-        const hullGeo = inflatedGeo(mesh.geometry, mesh, 0.06);
+        const hullGeo = inflatedGeo(mesh.geometry, mesh, rimWorld);
         if (hullGeo) {
           const hullGeos = (group.userData.hullGeos as THREE.BufferGeometry[] | undefined) || [];
           group.userData.hullGeos = hullGeos;
@@ -536,22 +554,15 @@ export class RaveDancer3D {
         }
       }
 
-      this.bones = this.findBones(group);
-      // Frame the camera on the BODY (before hulls inflate the bounds).
-      const bbox = new THREE.Box3();
-      for (const mesh of meshes) {
-        mesh.updateWorldMatrix(true, false);
-        mesh.geometry.computeBoundingBox();
-        bbox.expandByObject(mesh);
-      }
-      const center = bbox.getCenter(new THREE.Vector3());
-      const size = bbox.getSize(new THREE.Vector3());
-      this.modelHeight = Math.max(0.5, size.y);
-      this.baseY = -bbox.min.y;
-      group.position.y = this.baseY;
       const dist = Math.max(1.6, size.length() * 1.9);
       this.camera.position.set(center.x, center.y + size.y * 0.06, center.z + dist);
       this.camera.lookAt(center.x, center.y, center.z);
+      // Fit the depth planes to the framed model. Authoring units vary
+      // wildly (mannequin ~2.6u vs centimeter exports ~1162u tall): at a
+      // fixed far=60 the big rigs sit ~2000u out, fully clipped — a blank
+      // screen with no errors. Meter rigs keep ~the old planes.
+      this.camera.near = Math.max(0.01, dist / 100);
+      this.camera.far = dist * 10;
       this.camera.updateProjectionMatrix();
 
       // Groove: snapshot every slotted bone's bind transform. The per-frame
