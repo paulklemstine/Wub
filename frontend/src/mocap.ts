@@ -46,6 +46,9 @@ export class MocapDriver {
   private sourceRoot: THREE.Object3D | null = null;
   private slots: SlotRuntime[] = [];
   private bySlot = new Map<string, SlotRuntime>();
+  /** Source bind-pose world positions (captured at load, before any mixer
+   * motion), for rest-pose calibration lookups. */
+  private srcBindPos = new Map<THREE.Object3D, THREE.Vector3>();
   private current: string | null = null;
   private fade: { old: THREE.AnimationAction; t: number; dur: number } | null = null;
   private tmpA = new THREE.Quaternion();
@@ -70,6 +73,12 @@ export class MocapDriver {
     }
     if (!this.sourceRoot || clips.length === 0) return [];
     this.sourceRoot.updateMatrixWorld(true);
+    // Freeze the source bind pose (joint world positions) before the mixer
+    // ever moves anything; the target rig calibrates against these.
+    this.srcBindPos.clear();
+    this.sourceRoot.traverse((o) => {
+      this.srcBindPos.set(o, o.getWorldPosition(new THREE.Vector3()));
+    });
     this.mixer = new THREE.AnimationMixer(this.sourceRoot);
     const ids: string[] = [];
     for (const c of clips) {
@@ -89,6 +98,12 @@ export class MocapDriver {
 
   get clipIds(): string[] {
     return [...this.actions.keys()];
+  }
+
+  /** Source bind-pose world position of a node (clone), or null. */
+  bindPosOf(o: THREE.Object3D): THREE.Vector3 | null {
+    const p = this.srcBindPos.get(o);
+    return p ? p.clone() : null;
   }
 
   /** Source-rig nodes for name matching (plain Object3D hierarchy is fine). */
