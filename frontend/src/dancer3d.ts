@@ -13,6 +13,7 @@
 //   mannequin ........................... CC-BY 3.0 by J-Toastie (male base)
 //   ponytail / bgirl / clover ........... CC0 / CC-BY women, Mixamo rigs
 //   tanktop / reddress / casual / street / greendress ... CC0 by Quaternius
+//   (delisted: A-pose rigs never retargeted cleanly; GLBs kept on disk)
 //   dance source ........................ Mixamo (Adobe), in-app use
 // If WebGL or a model fails, the caller falls back to the 2D RaveDancer.
 // -----------------------------------------------------------------------------
@@ -63,11 +64,6 @@ const FALLBACK_MODELS: Dancer3DModelDef[] = [
   { id: "ponytail", label: "PONYTAIL", file: "models/dancers/ponytail.glb", license: "CC0 1.0 by The-Wild-Dodo", credit: "The-Wild-Dodo (CC0 1.0, attribution not required)", rig: "mixamo" },
   { id: "bgirl", label: "B-GIRL", file: "models/dancers/bgirl.glb", license: "CC-BY 3.0 by fbsomega", credit: "Hip Hop Dancing by fbsomega, CC-BY 3.0", rig: "mixamo" },
   { id: "clover", label: "CLOVER", file: "models/dancers/clover.glb", license: "CC-BY 4.0 by Brett Post", credit: "Stylized Low Poly Character by Brett Post, CC-BY 4.0", rig: "mixamo" },
-  { id: "tanktop", label: "TANK TOP", file: "models/dancers/tanktop.glb", license: "CC0 by Quaternius" },
-  { id: "reddress", label: "RED DRESS", file: "models/dancers/reddress.glb", license: "CC0 by Quaternius" },
-  { id: "casual", label: "CASUAL", file: "models/dancers/casual.glb", license: "CC0 by Quaternius" },
-  { id: "street", label: "STREET", file: "models/dancers/street.glb", license: "CC0 by Quaternius" },
-  { id: "greendress", label: "GREEN DRESS", file: "models/dancers/greendress.glb", license: "CC0 by Quaternius", altClips: ["Kick_Left", "Kick_Right", "Wave"] },
 ];
 
 // Library of real Mixamo dances, played through relative-motion
