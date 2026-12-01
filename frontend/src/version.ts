@@ -12,9 +12,9 @@ export interface VersionInfo {
 export const VERSION_INFO: VersionInfo = {
   major: 0,
   minor: 2,
-  patch: 456,
-  build: 456,
-  version: "0.2.456",
-  commit: "42e3752e15",
-  timestamp: "2026-12-01T16:27:55Z",
+  patch: 457,
+  build: 457,
+  version: "0.2.457",
+  commit: "634b3b60cf",
+  timestamp: "2026-12-01T16:38:44Z",
 } as const;
