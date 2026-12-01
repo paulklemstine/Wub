@@ -1161,8 +1161,11 @@ export class TamagotchiAvatar {
     const lift = 0.12 + 0.07 * treble;
     this.driftX = 0.5 + spread * Math.sin(phase);
     this.driftY = 0.5 + lift * Math.sin(phase * 2) * Math.cos(phase * 0.5);
-    const depth = 0.5 + 0.5 * Math.cos(phase * 2 + 0.6);
-    const perspective = 0.72 + 0.62 * depth;
+    // Fixed layout scale: eye centers must stay pinned to the skull, so the
+    // face does NOT zoom-breathe with the orbit (that reads as the eyes
+    // floating toward/away from each other). Drift still wanders the whole
+    // face rigidly; audio-reactive sizing still lives in the features.
+    const perspective = 1.0;
     const cx = this.driftX * w;
     const cy = this.driftY * h;
 
@@ -1184,7 +1187,7 @@ export class TamagotchiAvatar {
 
     // 9. BIG EXPRESSIVE ANIME WAVEFORM EYES
     // -------------------------------------------------------------------------
-    const eyeSpacing = (34 + Math.min(3.5, bassLevel * 3.8)) * scaleX;
+    const eyeSpacing = 34 * scaleX;
     const eyeY = cy - 32 * scaleY;
     const leftEyeX = cx - eyeSpacing;
     const rightEyeX = cx + eyeSpacing;
@@ -2032,7 +2035,7 @@ export class TamagotchiAvatar {
     // -------------------------------------------------------------------------
     // 9. BIG EXPRESSIVE ANIME WAVEFORM EYES
     // -------------------------------------------------------------------------
-    const eyeSpacing = (34 + Math.min(3.5, bassLevel * 3.8)) * scaleX;
+    const eyeSpacing = 34 * scaleX;
     const eyeY = cy - 32 * scaleY;
     const leftEyeX = cx - eyeSpacing;
     const rightEyeX = cx + eyeSpacing;

@@ -762,14 +762,14 @@ export class RaveDancer3D {
   // Each move is a full-body pose; param targets melt toward the NEXT move
   // during the last 2 beats so the routine chains without snapping.
   private static readonly GROOVE_MOVES: number[][] = [
-    [0.45, 0.18, 0.50, 0.35, 1, 1.2, 1.3, -0.02, 0, 0, 0, 0.00],   // sway
-    [1.05, 0.22, 0.40, 0.22, 0, 1.6, 1.8, -0.06, 1, 0, 6, -0.01],  // wine, arms overhead
+    [0.70, 0.25, 0.50, 0.35, 1, 1.2, 1.3, -0.02, 0, 0, 0, 0.00],   // sway
+    [1.05, 0.30, 0.60, 0.22, 0, 1.6, 1.8, -0.06, 1, 0, 6, -0.01],  // wine, arms overhead
     [1.15, 0.25, 0.50, 0.35, 0, 1.2, 2.6, -0.08, 1, 1, 0, 0.00],  // overhead V wave, snake arms
     [0.30, 0.20, 1.00, 0.25, 0, 1.8, 1.4, -0.25, 0, 0, 3, -0.05],  // booty pop, deep crouch
     [1.30, 0.35, 0.75, 0.50, 1, 1.3, 1.5, -0.04, 0, 0, 0, 0.00],   // hair flip, one arm high
-    [0.20, 0.15, 0.40, 0.25, -1, 2.2, 1.8, -0.10, 0, 0, 0, -0.01], // slow grind
+    [0.20, 0.18, 0.40, 0.25, -1, 2.2, 1.8, -0.10, 0, 0, 0, -0.01], // slow grind
     [0.80, 0.20, 0.50, 0.50, 0, 1.2, 1.5, -0.05, 1, 0, 1, -0.02],  // side lunge
-    [0.60, 0.20, 0.50, 0.40, 0, 1.3, 2.0, 0.06, 1, 0, 3, -0.045],  // dip pose, arched back
+    [1.00, 0.30, 0.60, 0.40, 0, 1.3, 2.0, 0.06, 1, 0, 3, -0.045],  // dip pose, arched back
   ];
   private grooveM = { base: 0.45, wave: 0.18, hz: 0.5, bend: 0.35, up: 1, hipC: 1.2, roll: 1.3, arch: -0.02, sync: 0, snake: 0, dip: 0 };
   private legStyle = 0;
@@ -781,7 +781,7 @@ export class RaveDancer3D {
     const beatHz = bpm / 60;
     const w = Math.PI * 2 * beatHz;
     const snap = 1 + this.beatPulse * 1.1;
-    const energy = (0.35 + 0.65 * Math.min(1, env.mix)) * (env.section === "DROP" ? 1.3 : 1.0);
+    const energy = (0.42 + 0.58 * Math.min(1, env.mix)) * (env.section === "DROP" ? 1.3 : 1.0);
     const A = energy * snap;
     // Arms ride pure energy with no kick-snap: snapping reads as twitching.
     const Aarms = energy;
@@ -865,42 +865,42 @@ export class RaveDancer3D {
     // 0 = groove steps, 1 = side lunge, 3 = crouch, 6 = wide stance.
     const a = this.legAmt;
     const st = this.legStyle;
-    const stepL = 0.5 + 0.5 * Math.sin(half);
-    const stepR = 0.5 + 0.5 * Math.sin(half + Math.PI);
+    const stepL = 0.5 + 0.5 * Math.sin(w * t);
+    const stepR = 0.5 + 0.5 * Math.sin(w * t + Math.PI);
     // Groove-step base (fades out as styled moves take over).
-    let ullEx = -0.22 * A * stepL * sexy, ulrEx = -0.22 * A * stepR * sexy;
+    let ullEx = -0.28 * A * stepL * sexy, ulrEx = -0.28 * A * stepR * sexy;
     let ullEz = 0.03 * A * sw, ulrEz = -0.03 * A * sw;
-    let lll = 0.30 * A * stepL, llr = 0.30 * A * stepR;
+    let lll = 0.38 * A * stepL, llr = 0.38 * A * stepR;
     let fl = 0.08 * A * stepL, fr = 0.08 * A * stepR;
     if (st === 1) {
       // Side lunge right: right leg forward bent, left leg straight back.
-      ullEx = ullEx * (1 - a) + (-0.95 * A) * a;
-      ulrEx = ulrEx * (1 - a) + (0.35 * A) * a;
-      ullEz = 0.02 * A * sw;
-      ulrEz = -0.02 * A * sw;
-      lll = lll * (1 - a) + (0.95 * A) * a;
-      llr = llr * (1 - a) + (0.10 * A) * a;
-      fl = fl * (1 - a) + (0.10 * A) * a;
-      fr = fr * (1 - a) + (0.05 * A) * a;
+      ullEx = ullEx * (1 - a) + (-0.95 * 1.15 * A) * a;
+      ulrEx = ulrEx * (1 - a) + (0.35 * 1.15 * A) * a;
+      ullEz = 0.02 * 1.15 * A * sw;
+      ulrEz = -0.02 * 1.15 * A * sw;
+      lll = lll * (1 - a) + (0.95 * 1.15 * A) * a;
+      llr = llr * (1 - a) + (0.10 * 1.15 * A) * a;
+      fl = fl * (1 - a) + (0.10 * 1.15 * A) * a;
+      fr = fr * (1 - a) + (0.05 * 1.15 * A) * a;
       this.poseBone("hips", 0.08 * A * Math.sin(w * t) + twerk + g.arch * 0.5 * A, (0.20 * g.hipC * sexy + 0.12) * A * sw, (0.15 * g.hipC * sexy - 0.06) * A * swQ);
       this.poseBone("chest", g.roll * 0.08 * A * Math.sin(w * t + 1.2) + g.arch * A, (-0.10 * sexy - 0.10) * A * Math.sin(half + 0.6), 0.07 * A * sw * sexy);
     } else if (st === 3) {
       // Deep crouch: both knees bent, torso folds over the thighs.
-      ullEx = ullEx * (1 - a) + (-0.45 * A) * a;
-      ulrEx = ulrEx * (1 - a) + (-0.45 * A) * a;
+      ullEx = ullEx * (1 - a) + (-0.45 * 1.15 * A) * a;
+      ulrEx = ulrEx * (1 - a) + (-0.45 * 1.15 * A) * a;
       ullEz = 0; ulrEz = 0;
-      lll = lll * (1 - a) + (0.85 * A) * a;
-      llr = llr * (1 - a) + (0.85 * A) * a;
-      fl = fl * (1 - a) + (0.05 * A) * a;
-      fr = fr * (1 - a) + (0.05 * A) * a;
+      lll = lll * (1 - a) + (0.85 * 1.15 * A) * a;
+      llr = llr * (1 - a) + (0.85 * 1.15 * A) * a;
+      fl = fl * (1 - a) + (0.05 * 1.15 * A) * a;
+      fr = fr * (1 - a) + (0.05 * 1.15 * A) * a;
     } else if (st === 6) {
       // Wide stance: thighs splay out, knees track over toes.
-      ullEz = 0.03 * A * sw * (1 - a) + 0.22 * A * a;
-      ulrEz = -0.03 * A * sw * (1 - a) - 0.22 * A * a;
-      lll = lll * (1 - a) + 0.20 * A * a;
-      llr = llr * (1 - a) + 0.20 * A * a;
-      ullEx = ullEx * (1 - a) + (-0.12 * A) * a;
-      ulrEx = ulrEx * (1 - a) + (-0.12 * A) * a;
+      ullEz = 0.03 * A * sw * (1 - a) + 0.22 * 1.15 * A * a;
+      ulrEz = -0.03 * A * sw * (1 - a) - 0.22 * 1.15 * A * a;
+      lll = lll * (1 - a) + 0.20 * 1.15 * A * a;
+      llr = llr * (1 - a) + 0.20 * 1.15 * A * a;
+      ullEx = ullEx * (1 - a) + (-0.12 * 1.15 * A) * a;
+      ulrEx = ulrEx * (1 - a) + (-0.12 * 1.15 * A) * a;
     }
     this.poseBone("upperlegL", ullEx, 0, ullEz);
     this.poseBone("upperlegR", ulrEx, 0, ulrEz);
@@ -954,7 +954,7 @@ export class RaveDancer3D {
     this.updateHair(env, step, h);
     // Chest lags the bounce on its spring so the bust jiggles.
     this.bounceBone("chest", this.jiggle * 0.05 * h);
-    const bounce = Math.sin(this.time * (bpm / 60) * Math.PI * 2) * 0.035 * h * (0.4 + 0.6 * env.drums);
+    const bounce = Math.sin(this.time * (bpm / 60) * Math.PI * 2) * 0.05 * h * (0.4 + 0.6 * env.drums);
     this.model.position.y = this.baseY + bounce + this.beatPulse * 0.02 * h + this.grooveM.dip * h;
     this.model.position.x = Math.sin(this.time * (bpm / 60) * Math.PI) * 0.03 * h + this.shiftXAmt * h;
     this.model.rotation.y = Math.sin(this.time * 0.5) * 0.12;
