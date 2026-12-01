@@ -62,3 +62,16 @@ def test_clips_exist_and_animate():
         assert any("mixamo" in (n or "").lower() or len(n or "") > 0 for n in names), (
             f"clip {c['id']} has unnamed animations"
         )
+
+
+def test_clip_moves_cover_program():
+    # Every groove move (0-7) must map to a registered clip so the library
+    # — not the procedural fallback — owns the whole routine.
+    reg = load_registry()
+    covered = set()
+    for c in reg.get("clips", []):
+        assert isinstance(c.get("moves"), list) and c["moves"], f"clip {c['id']} has no moves"
+        for m in c["moves"]:
+            assert isinstance(m, int) and 0 <= m <= 7, f"clip {c['id']} bad move {m}"
+            covered.add(m)
+    assert covered == set(range(8)), f"moves without a library dance: {sorted(set(range(8)) - covered)}"

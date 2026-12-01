@@ -1,13 +1,12 @@
 // -----------------------------------------------------------------------------
 // RaveDancer3D: a real rigged 3D woman dancing centre stage, rendered as a
 // neon outline (inverted hulls over a black occluding body) so she matches
-// the 2D Rave Dancer aesthetic. She wears the Wub creature's own animated
-// eyes and mouth as a live face billboard, devil/angel props, and dances
-// props, and dances a procedural beat-driven groove (hips sway, body rolls,
-// arm waves, shimmies, kick-steps cycled as moves) plus beat-pulse bounce.
+// the 2D Rave Dancer aesthetic. She wears devil/angel props and dances a
+// library of real Mixamo dances (relative-motion retarget, never absolute)
+// picked per 8-beat move, with a procedural beat-driven groove underneath
+// as the blend base plus beat-pulse bounce.
 // Procedural deltas compose on top of each model's own bind pose, so every
-// rig dances a procedural beat-driven groove layered under real Mixamo
-// mocap clips (relative-motion retarget, never absolute).
+// rig stays sane no matter its rest pose.
 //
 // Models (all open-licensed, see registry.json):
 //   tanktop / reddress / casual / street / greendress ... CC0 by Quaternius
@@ -41,12 +40,20 @@ export interface Dancer3DModelDef {
   altClips?: string[];
 }
 
+interface DancerClipDef {
+  id: string;
+  file: string;
+  source?: string;
+  moves?: number[];
+}
+
 interface Dancer3DRegistry {
   // Legacy mocap fields (unused by the procedural groove, kept optional so
   // older registry files still parse).
   sambaSource?: string;
   sambaClip?: string;
   models: Dancer3DModelDef[];
+  clips?: DancerClipDef[];
 }
 
 const FALLBACK_MODELS: Dancer3DModelDef[] = [
@@ -58,16 +65,19 @@ const FALLBACK_MODELS: Dancer3DModelDef[] = [
   { id: "mannequin", label: "MANNEQUIN", file: "models/dancers/mannequin.glb", license: "CC-BY 3.0 by J-Toastie", credit: "Animated Character Base by J-Toastie, CC-BY 3.0", rig: "mixamo" },
 ];
 
-// Real Mixamo dance clips, played through relative-motion retargeting.
-// Each groove move picks a clip; the procedural groove keeps running
-// underneath as the blend base and the no-mocap fallback.
+// Library of real Mixamo dances, played through relative-motion
+// retargeting. Each groove move picks a clip; the procedural groove keeps
+// running underneath as the blend base and the no-mocap fallback. The live
+// move→clip map comes from registry.json so new dances only need a GLB plus
+// a registry entry; these constants are the offline fallback.
 const MOCAP_CLIPS = [
   { id: "twerk", file: "models/dancers/mx_twerk.glb" },
   { id: "belly", file: "models/dancers/mx_belly.glb" },
   { id: "salsa", file: "models/dancers/mx_salsa.glb" },
   { id: "samba", file: "models/dancers/mx_samba.glb" },
+  { id: "sexywalk", file: "models/dancers/mx_sexywalk.glb" },
 ];
-const MOCAP_BY_MOVE = ["salsa", "samba", "samba", "twerk", "salsa", "belly", "samba", "twerk"];
+const MOCAP_BY_MOVE = ["salsa", "samba", "sexywalk", "twerk", "salsa", "belly", "samba", "twerk"];
 
 const normBone = (s: string): string =>
   s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(mixamorig|characterarmature|humanarmature|armature)/, "");
@@ -190,13 +200,6 @@ export class RaveDancer3D {
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
 
-  private faceCanvas: HTMLCanvasElement | null = null;
-  private faceTexture: THREE.CanvasTexture | null = null;
-  // Where the creature's face was painted inside its canvas (normalised
-  // coords + draw scale). The plane counter-shifts by the drift each frame
-  // so the eyes/mouth stay glued to the head bone instead of sliding around.
-  private faceAnchor: { x: number; y: number; scale: number } | null = null;
-
   private registry: Dancer3DRegistry | null = null;
   private loader = new GLTFLoader();
   private bundleCache = new Map<string, GltfBundle>();
@@ -215,6 +218,9 @@ export class RaveDancer3D {
   private mocapLoad: Promise<boolean> | null = null;
   private mocapClip: string | null = null;
   private mocapWeight = 0;
+  // Move index (0-7) -> library clip id, built from registry.json so the
+  // repertoire grows with data, not code.
+  private clipForMove: string[] = [...MOCAP_BY_MOVE];
   private modelHeight = 1.7;
   private baseY = 0;
   private ready = false;
@@ -229,7 +235,6 @@ export class RaveDancer3D {
   private jiggleV = 0;
 
   private propGroup: THREE.Group | null = null;
-  private facePlane: THREE.Mesh | null = null;
   private tailSegs: THREE.Object3D[] = [];
   private wingL: THREE.Object3D | null = null;
   private wingR: THREE.Object3D | null = null;
@@ -273,17 +278,13 @@ export class RaveDancer3D {
     return true;
   }
 
-  public attachFace(canvas: HTMLCanvasElement | null): void {
-    this.faceCanvas = canvas;
-    if (this.faceTexture) {
-      this.faceTexture.dispose();
-      this.faceTexture = null;
-    }
+  public attachFace(_canvas: HTMLCanvasElement | null): void {
+    // Face overlay removed: the 3D dancer performs without the Wub
+    // eyes/mouth billboard. Kept as a no-op so existing callers compile.
   }
 
-  /** Per-frame face location inside the face canvas (same anchor the 2D duo uses). */
-  public setFaceAnchor(anchor: { x: number; y: number; scale: number } | null): void {
-    this.faceAnchor = anchor;
+  /** Face overlay removed; kept as a no-op so existing callers compile. */
+  public setFaceAnchor(_anchor: { x: number; y: number; scale: number } | null): void {
   }
 
   public setVisible(on: boolean): void {
@@ -378,8 +379,6 @@ export class RaveDancer3D {
       });
       this.propGroup = null;
     }
-    this.facePlane = null;
-    this.faceTexture = null;
     this.tailSegs = [];
     this.wingL = null;
     this.wingR = null;
@@ -496,8 +495,12 @@ export class RaveDancer3D {
     if (!this.mocapLoad) {
       this.mocapLoad = (async (): Promise<boolean> => {
         try {
+          // Prefer the registry library; fall back to the embedded list.
+          const regClips = this.registry?.clips;
+          const files = (regClips && regClips.length > 0 ? regClips : MOCAP_CLIPS)
+            .map((c) => ({ id: c.id, url: this.resolveUrl(c.file) }));
+          if (regClips && regClips.length > 0) this.buildMoveMap(regClips);
           const moc = new MocapDriver();
-          const files = MOCAP_CLIPS.map((c) => ({ id: c.id, url: this.resolveUrl(c.file) }));
           const ids = await moc.init(this.loader, files);
           if (ids.length === 0) return false;
           this.mocap = moc;
@@ -508,6 +511,21 @@ export class RaveDancer3D {
       })();
     }
     return this.mocapLoad;
+  }
+
+  /** Derive the 8-move program from the registry clip library. */
+  private buildMoveMap(clips: DancerClipDef[]): void {
+    const map: string[] = new Array(8).fill("");
+    for (const c of clips) {
+      for (const m of c.moves || []) {
+        if (Number.isInteger(m) && m >= 0 && m < 8 && !map[m]) map[m] = c.id;
+      }
+    }
+    // Any move the library doesn't cover keeps the fallback choreography.
+    for (let i = 0; i < 8; i++) {
+      if (!map[i]) map[i] = MOCAP_BY_MOVE[i];
+    }
+    this.clipForMove = map;
   }
 
   /** Map the current model's bones onto the mocap rig (per model). */
@@ -577,15 +595,6 @@ export class RaveDancer3D {
       );
       this.halo.rotation.x = Math.PI / 2.2;
       props.add(this.halo);
-    }
-
-    if (this.faceCanvas) {
-      this.faceTexture = new THREE.CanvasTexture(this.faceCanvas);
-      this.faceTexture.colorSpace = THREE.SRGBColorSpace;
-      const faceMat = new THREE.MeshBasicMaterial({ map: this.faceTexture, transparent: true, depthTest: true });
-      this.facePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.30 * h, 0.24 * h), faceMat);
-      this.facePlane.renderOrder = 4;
-      props.add(this.facePlane);
     }
 
     this.buildHair(h);
@@ -976,22 +985,23 @@ export class RaveDancer3D {
   }
 
   /**
-   * Blend real mocap over the procedural pose. The mocap layer eases in on
-   * clip changes (and out if clips go missing); the procedural groove runs
-   * underneath the whole time, so failures degrade to choreography, never
-   * to a frozen rig.
+   * Blend the dance library over the procedural pose. Move changes crossfade
+   * inside the driver (no weight snap, no pop); the library eases in once at
+   * startup and the procedural groove runs underneath the whole time, so
+   * failures degrade to choreography, never to a frozen rig.
    */
   private applyMocap(step: number, move: number): void {
     if (!this.mocap) return;
-    const wantId = MOCAP_BY_MOVE[move % MOCAP_BY_MOVE.length];
+    const wantId = this.clipForMove[move % this.clipForMove.length] || null;
     if (wantId !== this.mocapClip) {
       this.mocapClip = wantId;
       if (wantId) this.mocap.play(wantId);
-      this.mocapWeight = 0;
     }
     const hasClip = !!wantId && this.mocap.currentId !== null;
     const targetW = hasClip ? 1 : 0;
-    this.mocapWeight += (targetW - this.mocapWeight) * Math.min(1, step * 3);
+    // Ease in once; move changes ride the driver's internal crossfade, so
+    // the layer weight stays pinned at 1 instead of dipping to procedural.
+    this.mocapWeight += (targetW - this.mocapWeight) * Math.min(1, step * 1.5);
     if (this.mocapWeight <= 0.001) return;
     if (!this.mocap.update(step)) {
       this.mocapClip = null;
@@ -1042,8 +1052,9 @@ export class RaveDancer3D {
     this.jiggle = Math.max(-0.3, Math.min(0.3, this.jiggle));
 
     // Procedural groove: relative offsets on the bind pose (never folds).
-    // Real mocap (Mixamo dances, relative-retargeted) plays on top where
-    // available, blended in smoothly; procedural stays as the blend base.
+    // The library of real Mixamo dances plays on top where available,
+    // blended in smoothly at its own tempo; procedural stays as the blend
+    // base and the no-library fallback.
     const beatHz = bpm / 60;
     const move = Math.floor(((this.time * beatHz) / 8) % 8);
     this.applyGroove(env, bpm, step, move);
@@ -1054,8 +1065,11 @@ export class RaveDancer3D {
     this.bounceBone("chest", this.jiggle * 0.05 * h);
     const bounce = Math.sin(this.time * (bpm / 60) * Math.PI * 2) * 0.05 * h * (0.4 + 0.6 * env.drums);
     this.model.position.y = this.baseY + bounce + this.beatPulse * 0.02 * h + this.grooveM.dip * h;
-    this.model.position.x = Math.sin(this.time * (bpm / 60) * Math.PI) * 0.03 * h + this.shiftXAmt * h;
-    this.model.rotation.y = Math.sin(this.time * 0.5) * 0.12;
+    // When the library leads (weight ~1), its steps own the stage: damp the
+    // procedural sideways drift and turn so they stop fighting the mocap.
+    const libLead = 1 - 0.6 * this.mocapWeight;
+    this.model.position.x = (Math.sin(this.time * (bpm / 60) * Math.PI) * 0.03 * h + this.shiftXAmt * h) * libLead;
+    this.model.rotation.y = Math.sin(this.time * 0.5) * 0.12 * libLead;
     this.applyMocap(step, move);
 
     if (!this.camera || !this.propGroup) return;
@@ -1065,28 +1079,6 @@ export class RaveDancer3D {
     const fwd = new THREE.Vector3(this.tmpPos.x, this.tmpPos.y, this.tmpPos.z);
     const camRight = this.camRight;
     const camUp = this.camUp;
-
-    if (this.facePlane && this.faceTexture && this.boneWorld("head", this.tmpPos) && this.camera) {
-      const headPos = this.tmpPos.clone();
-      this.tmpPos.copy(this.camera.position).sub(headPos).normalize();
-      // Eye-level anchor: a touch above the head joint, pushed toward the
-      // viewer so the billboard floats just off the face.
-      const planeW = 0.30 * h;
-      const planeH = 0.24 * h;
-      this.facePlane.position.copy(headPos)
-        .addScaledVector(camUp, 0.02 * h)
-        .addScaledVector(this.tmpPos, 0.10 * h);
-      // The face drifts around its canvas; counter-shift the plane so the
-      // painted eyes/mouth stay glued to the anchor point.
-      const fa = this.faceAnchor;
-      if (fa) {
-        this.facePlane.position
-          .addScaledVector(camRight, -(fa.x - 0.5) * planeW)
-          .addScaledVector(camUp, (fa.y - 0.5) * planeH);
-      }
-      this.facePlane.quaternion.copy(this.camera.quaternion);
-      this.faceTexture.needsUpdate = true;
-    }
 
     const chest = this.bones.get("chest") ? "chest" : "spine";
     const hips = this.bones.get("hips") ? "hips" : "spine";

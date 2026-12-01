@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 /**
- * MocapDriver: plays real Mixamo dance clips on ANY humanoid rig that shares
- * the same joint layout, using relative-motion retargeting.
+ * MocapDriver: plays a library of real Mixamo dance clips on ANY humanoid
+ * rig that shares the same joint layout, using relative-motion retargeting.
  *
  * Instead of three's retargetClip (which copies absolute world orientations
  * and folds mismatched rigs ~90 degrees), every frame we measure each source
@@ -16,6 +16,11 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
  * its own bind pose; error grows only with motion magnitude, never as a
  * constant fold. Position tracks are ignored on purpose (in-place dancing;
  * the caller keeps its own root bounce).
+ *
+ * Move changes crossfade INSIDE the source rig (two mixer actions with
+ * complementary weights), so the blended source pose — and therefore the
+ * retargeted target — never pops. Every take runs continuously, so each
+ * visit samples a new section of the full dance instead of restarting.
  */
 export interface MocapSlotDef {
   slot: string;
@@ -42,6 +47,7 @@ export class MocapDriver {
   private slots: SlotRuntime[] = [];
   private bySlot = new Map<string, SlotRuntime>();
   private current: string | null = null;
+  private fade: { old: THREE.AnimationAction; t: number; dur: number } | null = null;
   private tmpA = new THREE.Quaternion();
   private tmpB = new THREE.Quaternion();
 
@@ -68,7 +74,14 @@ export class MocapDriver {
     const ids: string[] = [];
     for (const c of clips) {
       // clipAction() creates the action on first call for a given clip.
-      this.actions.set(c.name, this.mixer.clipAction(c));
+      // Every library dance runs continuously from load at weight 0; move
+      // changes only ride the weights, so each visit samples a new section
+      // of the full take instead of restarting the same intro seconds.
+      const act = this.mixer.clipAction(c);
+      act.setLoop(THREE.LoopRepeat, Infinity);
+      act.play();
+      act.setEffectiveWeight(0);
+      this.actions.set(c.name, act);
       ids.push(c.name);
     }
     return ids;
@@ -131,18 +144,29 @@ export class MocapDriver {
     return true;
   }
 
-  /** Crossfade-free switch (the caller blends procedurally underneath). */
+  /**
+   * Switch dances with a source-space crossfade. All library takes run
+   * continuously, so the incoming dance is NOT restarted — the mixer
+   * weights ramp complementarily from the outgoing action to it, and the
+   * retargeted pose melts from one live dance into another, never popping.
+   */
   play(idPrefix: string): boolean {
     if (!this.mixer) return false;
     const id = [...this.actions.keys()].find((k) => k === idPrefix || k.indexOf(`${idPrefix}:`) === 0);
     if (!id) return false;
-    if (this.current && this.current !== id) {
+    if (this.current === id) return true;
+    const act = this.actions.get(id);
+    if (!act) return false;
+    if (this.current) {
       const prev = this.actions.get(this.current);
-      if (prev) prev.stop();
+      if (prev && prev !== act) {
+        prev.setEffectiveWeight(1);
+        this.fade = { old: prev, t: 0, dur: 0.8 };
+      }
     }
     this.current = id;
-    const act = this.actions.get(id);
-    if (act && !act.isRunning()) act.play();
+    act.setEffectiveWeight(this.fade ? 0 : 1);
+    if (!act.isRunning()) act.play();
     return true;
   }
 
@@ -150,10 +174,26 @@ export class MocapDriver {
     return this.current;
   }
 
-  /** Advance the source clip and recompute every slot's target-space quat. */
+  /** Advance the source clip(s) and recompute every slot's target-space quat. */
   update(dt: number): boolean {
     if (!this.mixer || !this.current) return false;
     const step = Math.min(0.08, Math.max(0.0001, dt));
+    // Resolve the move-change crossfade before advancing so the mixer
+    // blends on this frame's weights.
+    const cur = this.actions.get(this.current);
+    if (this.fade) {
+      this.fade.t += step;
+      const u = Math.min(1, this.fade.t / this.fade.dur);
+      const a = u * u * (3 - 2 * u);
+      this.fade.old.setEffectiveWeight(1 - a);
+      if (cur) cur.setEffectiveWeight(a);
+      if (u >= 1) {
+        this.fade.old.setEffectiveWeight(0);
+        this.fade = null;
+      }
+    } else if (cur) {
+      cur.setEffectiveWeight(1);
+    }
     this.mixer.update(step);
     if (this.sourceRoot) this.sourceRoot.updateMatrixWorld(true);
     // Bone -> slot for immediate-parent lookups (unmapped intermediates like
