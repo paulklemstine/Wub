@@ -259,6 +259,9 @@ export class RaveDancer3D {
   private wingR: THREE.Object3D | null = null;
   private halo: THREE.Mesh | null = null;
   private rimColor = new THREE.Color("#ff4a18");
+  // Kill-switch for the hair (removed for now): build + sim honour it,
+  // all verlet code stays intact so restoring is a one-line flip.
+  private showHair = false;
   // Long flowing golden hair: verlet rope strands simulated in world space.
   private hairPos: THREE.Vector3[][] = [];
   private hairPrev: THREE.Vector3[][] = [];
@@ -648,7 +651,7 @@ export class RaveDancer3D {
       props.add(this.facePlane);
     }
 
-    this.buildHair(h);
+    if (this.showHair) this.buildHair(h);
   }
 
   /**
@@ -780,6 +783,7 @@ export class RaveDancer3D {
 
   /** Simulate the hair ropes and rewrite their buffers. */
   private updateHair(env: RaveDancerEnv, dt: number, h: number): void {
+    if (!this.showHair) return;
     if (!this.hairLines || !this.boneWorld("head", this.tmpPos)) return;
     const headBone = this.bones.get("head");
     if (!headBone) return;
