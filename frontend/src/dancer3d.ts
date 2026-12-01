@@ -207,6 +207,12 @@ export class RaveDancer3D {
   // coords + draw scale). The plane counter-shifts by the drift each frame
   // so the eyes/mouth stay glued to the head bone instead of sliding around.
   private faceAnchor: { x: number; y: number; scale: number } | null = null;
+  // Head-local anatomical frame captured at bind: face-forward and up in
+  // the head bone's own space, so the billboard rides the exact face side
+  // no matter how the head turns (verified: toes point +Z at bind).
+  private faceFwdL = new THREE.Vector3(0, 0, 1);
+  private faceUpL = new THREE.Vector3(0, 1, 0);
+  private faceMat: THREE.MeshBasicMaterial | null = null;
 
   private registry: Dancer3DRegistry | null = null;
   private loader = new GLTFLoader();
@@ -262,6 +268,9 @@ export class RaveDancer3D {
   private camUp = new THREE.Vector3(0, 1, 0);
   private camFwd = new THREE.Vector3(0, 0, -1);
   private tmpPos = new THREE.Vector3();
+  private tmpQ = new THREE.Quaternion();
+  private tmpA = new THREE.Vector3();
+  private tmpB = new THREE.Vector3();
 
   public attach(canvas: HTMLCanvasElement | null): boolean {
     this.canvas = canvas;
@@ -394,6 +403,7 @@ export class RaveDancer3D {
     }
     this.facePlane = null;
     this.faceTexture = null;
+    this.faceMat = null;
     this.tailSegs = [];
     this.wingL = null;
     this.wingR = null;
@@ -614,10 +624,21 @@ export class RaveDancer3D {
       props.add(this.halo);
     }
 
+    // Head-local anatomical frame at bind (model unposed, facing +Z):
+    // face-forward/up expressed in the head bone's own space, so mounts
+    // ride the exact skull side through any head turn.
+    const headBone = this.bones.get("head");
+    if (headBone) {
+      headBone.getWorldQuaternion(this.tmpQ).invert();
+      this.faceFwdL.set(0, 0, 1).applyQuaternion(this.tmpQ);
+      this.faceUpL.set(0, 1, 0).applyQuaternion(this.tmpQ);
+    }
+
     if (this.faceCanvas) {
       this.faceTexture = new THREE.CanvasTexture(this.faceCanvas);
       this.faceTexture.colorSpace = THREE.SRGBColorSpace;
       const faceMat = new THREE.MeshBasicMaterial({ map: this.faceTexture, transparent: true, depthTest: true });
+      this.faceMat = faceMat;
       this.facePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.30 * h, 0.24 * h), faceMat);
       this.facePlane.renderOrder = 4;
       props.add(this.facePlane);
@@ -639,14 +660,16 @@ export class RaveDancer3D {
     const SEGS = 11;
     this.hairSegLen = 0.06 * h;
     this.hairRootR = 0.085 * h;
-    // Camera frame at build time: roots ring the skull, biased to the back
-    // so the front strands frame the face instead of covering it.
+    // Roots ring the skull in HEAD-LOCAL space, biased to head-back so
+    // the mass stays behind the skull and the front strands frame the face
+    // through any head turn (directions ride the head bone each frame).
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
     const back = new THREE.Vector3();
     this.camera.getWorldDirection(back);
     const headPos = new THREE.Vector3();
     head.getWorldPosition(headPos);
+    head.getWorldQuaternion(this.tmpQ).invert();
     const down = new THREE.Vector3(0, -1, 0);
     this.hairPos = [];
     this.hairPrev = [];
@@ -659,9 +682,12 @@ export class RaveDancer3D {
         .addScaledVector(back, 0.55);
       // Keep strands out of the face: kill most of the toward-camera
       // lean so the hair falls beside the face instead of across the eyes.
+      // (At build she faces the camera, so this equals head-local front.)
       const fwdAmt = -dir.dot(back);
       if (fwdAmt > 0.15) dir.addScaledVector(back, fwdAmt * 0.85);
       dir.normalize();
+      // Store head-local: rotated back to world by the live head quat.
+      dir.applyQuaternion(this.tmpQ);
       this.hairDir.push(dir);
       const root = headPos.clone().addScaledVector(dir, this.hairRootR);
       const pts: THREE.Vector3[] = [];
@@ -751,6 +777,9 @@ export class RaveDancer3D {
   /** Simulate the hair ropes and rewrite their buffers. */
   private updateHair(env: RaveDancerEnv, dt: number, h: number): void {
     if (!this.hairLines || !this.boneWorld("head", this.tmpPos)) return;
+    const headBone = this.bones.get("head");
+    if (!headBone) return;
+    headBone.getWorldQuaternion(this.tmpQ);
     const step = Math.min(0.05, Math.max(0.001, dt));
     const t = this.time;
     const headW = this.tmpPos.clone();
@@ -776,7 +805,10 @@ export class RaveDancer3D {
     for (let i = 0; i < this.hairPos.length; i++) {
       const pts = this.hairPos[i];
       const prv = this.hairPrev[i];
-      const root = headW.clone().addScaledVector(this.hairDir[i], this.hairRootR);
+      // Head-local root direction rotated to world: the mass rides the
+      // back of the skull through any head turn.
+      this.tmpB.copy(this.hairDir[i]).applyQuaternion(this.tmpQ);
+      const root = headW.clone().addScaledVector(this.tmpB, this.hairRootR);
       pts[0].copy(root);
       prv[0].copy(root);
       for (let j = 1; j < pts.length; j++) {
@@ -1106,26 +1138,40 @@ export class RaveDancer3D {
     const camRight = this.camRight;
     const camUp = this.camUp;
 
-    if (this.facePlane && this.faceTexture && this.boneWorld("head", this.tmpPos) && this.camera) {
-      const headPos = this.tmpPos.clone();
-      this.tmpPos.copy(this.camera.position).sub(headPos).normalize();
-      // Eye-level anchor: a touch above the head joint, pushed toward the
-      // viewer so the billboard floats just off the face.
-      const planeW = 0.30 * h;
-      const planeH = 0.24 * h;
-      this.facePlane.position.copy(headPos)
-        .addScaledVector(camUp, 0.02 * h)
-        .addScaledVector(this.tmpPos, 0.10 * h);
-      // The face drifts around its canvas; counter-shift the plane so the
-      // painted eyes/mouth stay glued to the anchor point.
-      const fa = this.faceAnchor;
-      if (fa) {
-        this.facePlane.position
-          .addScaledVector(camRight, -(fa.x - 0.5) * planeW)
-          .addScaledVector(camUp, (fa.y - 0.5) * planeH);
+    if (this.facePlane && this.faceTexture && this.faceMat && this.boneWorld("head", this.tmpPos) && this.camera) {
+      const headBone = this.bones.get("head");
+      if (headBone) {
+        const headPos = this.tmpPos.clone();
+        headBone.getWorldQuaternion(this.tmpQ);
+        // Head-local anatomical axes rotated to world: the mount rides the
+        // exact face side through any head turn or body spin.
+        const fwdNow = this.tmpA.copy(this.faceFwdL).applyQuaternion(this.tmpQ);
+        const upNow = this.tmpB.copy(this.faceUpL).applyQuaternion(this.tmpQ);
+        this.tmpPos.copy(this.camera.position).sub(headPos).normalize();
+        const facing = fwdNow.dot(this.tmpPos);
+        // Eye-level anchor: a touch above the head joint, pushed off the
+        // face surface along the face normal (clears the skull everywhere).
+        const planeW = 0.30 * h;
+        const planeH = 0.24 * h;
+        this.facePlane.position.copy(headPos)
+          .addScaledVector(upNow, 0.02 * h)
+          .addScaledVector(fwdNow, 0.13 * h);
+        // The face drifts around its canvas; counter-shift the plane so the
+        // painted eyes/mouth stay glued to the anchor point.
+        const fa = this.faceAnchor;
+        if (fa) {
+          this.facePlane.position
+            .addScaledVector(camRight, -(fa.x - 0.5) * planeW)
+            .addScaledVector(camUp, (fa.y - 0.5) * planeH);
+        }
+        this.facePlane.quaternion.copy(this.camera.quaternion);
+        this.faceTexture.needsUpdate = true;
+        // Facing fade: the billboard melts out as the head turns away so
+        // the face can never paste itself over the back of the skull.
+        const a = Math.max(0, Math.min(1, (facing - 0.02) / 0.12));
+        this.faceMat.opacity = a;
+        this.facePlane.visible = a > 0.01;
       }
-      this.facePlane.quaternion.copy(this.camera.quaternion);
-      this.faceTexture.needsUpdate = true;
     }
 
     const chest = this.bones.get("chest") ? "chest" : "spine";
