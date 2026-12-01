@@ -224,7 +224,6 @@ export class RaveDancer3D {
 
   private model: THREE.Group | null = null;
   private modelId = "";
-  private baseTurn = 0;
   private loadToken = 0;
   // Bind-pose snapshot: the groove applies relative offsets, never absolute
   // mocap quaternions, so it cannot fold a rig it was not authored for.
@@ -457,9 +456,10 @@ export class RaveDancer3D {
       if (token !== this.loadToken) return false;
       this.model = group;
       this.modelId = def.id;
-      // Face the stage: non-Mixamo rigs get a base half-turn (per the
-      // facing reports; instantly revertible), Mixamo rigs face +Z natively.
-      this.baseTurn = def.rig === "mixamo" ? 0 : Math.PI;
+      // All vendored rigs face the stage natively (verified: Quaternius
+      // toes point +Z, Mixamo faces +Z), so no base turn is applied. (A pi
+      // turn was tried per facing reports; it put the limbs toward the
+      // camera with the torso away, confirming the unturned pose is front.)
       this.scene.add(group);
       const skinned = this.findSkinned(group);
       if (!skinned || !skinned.skeleton) return false;
@@ -1172,7 +1172,7 @@ export class RaveDancer3D {
     // procedural sideways drift and turn so they stop fighting the mocap.
     const libLead = 1 - 0.6 * this.mocapWeight;
     this.model.position.x = (Math.sin(this.time * (bpm / 60) * Math.PI) * 0.03 * h + this.shiftXAmt * h) * libLead;
-    this.model.rotation.y = this.baseTurn + Math.sin(this.time * 0.5) * 0.12 * libLead;
+    this.model.rotation.y = Math.sin(this.time * 0.5) * 0.12 * libLead;
     this.applyMocap(step, move);
 
     if (!this.camera || !this.propGroup) return;
