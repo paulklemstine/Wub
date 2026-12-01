@@ -487,13 +487,19 @@ export class RaveDancer3D {
       group.traverse((o: THREE.Object3D) => {
         if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh);
       });
+      // Debug A/B (?outline=0): render the raw textured rig with no
+      // outline machinery, to isolate outline-vs-rig issues. Default
+      // (param absent) keeps the black occluder + neon hull look.
+      const rawMesh = typeof location !== "undefined"
+        && new URLSearchParams(location.search).get("outline") === "0";
       for (const mesh of meshes) {
+        mesh.frustumCulled = false;
+        mesh.renderOrder = 1;
+        if (rawMesh) continue;
         // Visible black: occludes the lightshow behind her AND writes depth
         // for the hulls. (colorWrite:false turns out to skip the draw on some
         // drivers, which starves the hulls of their depth reference.)
         mesh.material = new THREE.MeshBasicMaterial({ color: "#000000" });
-        mesh.frustumCulled = false;
-        mesh.renderOrder = 1;
         const parent = mesh.parent || group;
         // A single opaque neon shell: one crisp line around the silhouette.
         // (An extra additive halo pass was tried — it reads as a second,
