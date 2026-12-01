@@ -42,3 +42,23 @@ def test_model_ids_unique():
     reg = load_registry()
     ids = [m["id"] for m in reg["models"]]
     assert len(ids) == len(set(ids))
+
+
+def test_clips_exist_and_animate():
+    reg = load_registry()
+    clips = reg.get("clips", [])
+    assert len(clips) >= 1, "no mocap clips registered"
+    ids = [c["id"] for c in clips]
+    assert len(ids) == len(set(ids)), "duplicate clip ids"
+    for c in clips:
+        path = FRONTEND / "public" / c["file"]
+        assert path.exists(), f"missing {path}"
+        js = parse_glb(path)
+        anims = js.get("animations", [])
+        assert anims, f"clip {c['id']} has no animations"
+        tracks = sum(len(a.get("channels", [])) for a in anims)
+        assert tracks >= 8, f"clip {c['id']} has too few tracks: {tracks}"
+        names = [a.get("name") for a in anims]
+        assert any("mixamo" in (n or "").lower() or len(n or "") > 0 for n in names), (
+            f"clip {c['id']} has unnamed animations"
+        )

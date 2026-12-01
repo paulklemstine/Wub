@@ -6,7 +6,8 @@
 // props, and dances a procedural beat-driven groove (hips sway, body rolls,
 // arm waves, shimmies, kick-steps cycled as moves) plus beat-pulse bounce.
 // Procedural deltas compose on top of each model's own bind pose, so every
-// rig dances without any mocap retarget step.
+// rig dances a procedural beat-driven groove layered under real Mixamo
+// mocap clips (relative-motion retarget, never absolute).
 //
 // Models (all open-licensed, see registry.json):
 //   tanktop / reddress / casual / street / greendress ... CC0 by Quaternius
@@ -17,6 +18,7 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MocapDriver } from "./mocap";
 
 /** Per-frame audio analysis driving the dancer. */
 export interface RaveDancerEnv {
@@ -56,8 +58,19 @@ const FALLBACK_MODELS: Dancer3DModelDef[] = [
   { id: "mannequin", label: "MANNEQUIN", file: "models/dancers/mannequin.glb", license: "CC-BY 3.0 by J-Toastie", credit: "Animated Character Base by J-Toastie, CC-BY 3.0", rig: "mixamo" },
 ];
 
+// Real Mixamo dance clips, played through relative-motion retargeting.
+// Each groove move picks a clip; the procedural groove keeps running
+// underneath as the blend base and the no-mocap fallback.
+const MOCAP_CLIPS = [
+  { id: "twerk", file: "models/dancers/mx_twerk.glb" },
+  { id: "belly", file: "models/dancers/mx_belly.glb" },
+  { id: "salsa", file: "models/dancers/mx_salsa.glb" },
+  { id: "samba", file: "models/dancers/mx_samba.glb" },
+];
+const MOCAP_BY_MOVE = ["salsa", "samba", "samba", "twerk", "salsa", "belly", "samba", "twerk"];
+
 const normBone = (s: string): string =>
-  s.toLowerCase().replace(/[^a-z]/g, "").replace(/^(mixamorig|characterarmature|humanarmature|armature)/, "");
+  s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(mixamorig|characterarmature|humanarmature|armature)/, "");
 
 // Canonical slots we need from any humanoid rig.
 const SLOTS = [
@@ -74,12 +87,17 @@ function matchSlot(bones: THREE.Bone[], slot: string): THREE.Bone | null {
   const cands: Array<{ bone: THREE.Bone; score: number }> = [];
   for (const b of bones) {
     const n = normBone(b.name);
-    if (side === "l" && !(n.includes("left") || n.endsWith("l"))) continue;
-    if (side === "r" && !(n.includes("right") || n.endsWith("r"))) continue;
+    if (n.includes("left") && n.includes("right")) continue;
+    // A bare trailing L/R only counts when no explicit side word is present
+    // ("mixamorigLeftShoulder" ends in R but is NOT a right-side bone).
+    if (side === "l" && n.includes("right")) continue;
+    if (side === "r" && n.includes("left")) continue;
+    if (side === "l" && !n.includes("left") && !n.endsWith("l")) continue;
+    if (side === "r" && !n.includes("right") && !n.endsWith("r")) continue;
     let score = -1;
     if (core === "hips" && (n.includes("hip") || n.includes("pelvis"))) score = 10;
-    else if (core === "spine" && (n === "spine" || n === "abdomen")) score = 10;
-    else if (core === "chest" && (n === "chest" || n === "torso" || n === "upperchest" || n === "spine1" || n === "spine2")) score = 9;
+    else if (core === "spine" && (n === "spine" || n === "spine1" || n === "abdomen")) score = 10;
+    else if (core === "chest" && (n === "chest" || n === "torso" || n === "upperchest" || n === "spine2")) score = 9;
     else if (core === "neck" && n.includes("neck")) score = 10;
     else if (core === "head" && n === "head") score = 10;
     else if (core === "shoulder" && (n.includes("shoulder") || n.includes("clavicle"))) score = 9;
@@ -190,6 +208,13 @@ export class RaveDancer3D {
   // mocap quaternions, so it cannot fold a rig it was not authored for.
   private bindPose = new Map<string, { p: THREE.Vector3; q: THREE.Quaternion }>();
   private bones = new Map<string, THREE.Bone>();
+  // Real mocap clips (Mixamo dances) played through relative-motion
+  // retargeting; the procedural groove keeps running underneath as the
+  // blend base and the no-mocap fallback.
+  private mocap: MocapDriver | null = null;
+  private mocapLoad: Promise<boolean> | null = null;
+  private mocapClip: string | null = null;
+  private mocapWeight = 0;
   private modelHeight = 1.7;
   private baseY = 0;
   private ready = false;
@@ -437,6 +462,14 @@ export class RaveDancer3D {
         this.bindPose.set(slot, { p: b.position.clone(), q: b.quaternion.clone() });
       }
 
+      // Mocap: load the shared clip pack once, then bind THIS model's bones
+      // to the source rig. Failures fall back to pure procedural silently.
+      try {
+        if (await this.ensureMocap()) this.bindMocap();
+      } catch {
+        this.mocap = null;
+      }
+
       this.buildProps(group);
       this.ready = true;
       return true;
@@ -455,6 +488,39 @@ export class RaveDancer3D {
       if (b) out.set(slot, b);
     }
     return out;
+  }
+
+  /** Load the shared mocap pack once (cached across model switches). */
+  private ensureMocap(): Promise<boolean> {
+    if (this.mocap) return Promise.resolve(true);
+    if (!this.mocapLoad) {
+      this.mocapLoad = (async (): Promise<boolean> => {
+        try {
+          const moc = new MocapDriver();
+          const files = MOCAP_CLIPS.map((c) => ({ id: c.id, url: this.resolveUrl(c.file) }));
+          const ids = await moc.init(this.loader, files);
+          if (ids.length === 0) return false;
+          this.mocap = moc;
+          return true;
+        } catch {
+          return false;
+        }
+      })();
+    }
+    return this.mocapLoad;
+  }
+
+  /** Map the current model's bones onto the mocap rig (per model). */
+  private bindMocap(): void {
+    if (!this.mocap || !this.mocap.sourceNodes || this.bones.size === 0) return;
+    const defs: { slot: string; target: THREE.Bone; source: THREE.Object3D }[] = [];
+    for (const slot of SLOTS) {
+      const tb = this.bones.get(slot as string);
+      const sb = matchSlot(this.mocap.sourceNodes as unknown as THREE.Bone[], slot as string);
+      if (tb && sb) defs.push({ slot: slot as string, target: tb, source: sb });
+    }
+    if (!this.mocap.bindModel(defs)) this.mocap = null;
+    else this.mocapClip = null;
   }
 
   private buildProps(group: THREE.Group): void {
@@ -776,7 +842,7 @@ export class RaveDancer3D {
   private legAmt = 1;
   private shiftXAmt = 0;
 
-  private applyGroove(env: RaveDancerEnv, bpm: number, step: number): void {
+  private applyGroove(env: RaveDancerEnv, bpm: number, step: number, move: number): void {
     const t = this.time;
     const beatHz = bpm / 60;
     const w = Math.PI * 2 * beatHz;
@@ -789,7 +855,6 @@ export class RaveDancer3D {
     const sw = Math.sin(half);
     const swQ = Math.sin(half + Math.PI / 2);
     const moveFloat = (t * beatHz) / 8;
-    const move = Math.floor(moveFloat) % 8;
     const next = (move + 1) % 8;
     // Anticipation: during the last 2 beats of each 8-beat move, blend the
     // targets toward the NEXT move so the routine chains into itself.
@@ -911,6 +976,35 @@ export class RaveDancer3D {
   }
 
   /**
+   * Blend real mocap over the procedural pose. The mocap layer eases in on
+   * clip changes (and out if clips go missing); the procedural groove runs
+   * underneath the whole time, so failures degrade to choreography, never
+   * to a frozen rig.
+   */
+  private applyMocap(step: number, move: number): void {
+    if (!this.mocap) return;
+    const wantId = MOCAP_BY_MOVE[move % MOCAP_BY_MOVE.length];
+    if (wantId !== this.mocapClip) {
+      this.mocapClip = wantId;
+      if (wantId) this.mocap.play(wantId);
+      this.mocapWeight = 0;
+    }
+    const hasClip = !!wantId && this.mocap.currentId !== null;
+    const targetW = hasClip ? 1 : 0;
+    this.mocapWeight += (targetW - this.mocapWeight) * Math.min(1, step * 3);
+    if (this.mocapWeight <= 0.001) return;
+    if (!this.mocap.update(step)) {
+      this.mocapClip = null;
+      return;
+    }
+    const w = this.mocapWeight;
+    this.bones.forEach((b, slot) => {
+      const qm = this.mocap!.quatFor(slot as string);
+      if (qm) b.quaternion.slerp(qm, w);
+    });
+  }
+
+  /**
    * Bounce a bone vertically off its bind position (chest jiggle). dyWorld is
    * in world units; rigs authored in centimeters carry ~100x ancestor scale,
    * so the offset is converted into the bone's local units.
@@ -948,7 +1042,11 @@ export class RaveDancer3D {
     this.jiggle = Math.max(-0.3, Math.min(0.3, this.jiggle));
 
     // Procedural groove: relative offsets on the bind pose (never folds).
-    this.applyGroove(env, bpm, step);
+    // Real mocap (Mixamo dances, relative-retargeted) plays on top where
+    // available, blended in smoothly; procedural stays as the blend base.
+    const beatHz = bpm / 60;
+    const move = Math.floor(((this.time * beatHz) / 8) % 8);
+    this.applyGroove(env, bpm, step, move);
 
     const h = this.modelHeight;
     this.updateHair(env, step, h);
@@ -958,6 +1056,7 @@ export class RaveDancer3D {
     this.model.position.y = this.baseY + bounce + this.beatPulse * 0.02 * h + this.grooveM.dip * h;
     this.model.position.x = Math.sin(this.time * (bpm / 60) * Math.PI) * 0.03 * h + this.shiftXAmt * h;
     this.model.rotation.y = Math.sin(this.time * 0.5) * 0.12;
+    this.applyMocap(step, move);
 
     if (!this.camera || !this.propGroup) return;
     this.camRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);

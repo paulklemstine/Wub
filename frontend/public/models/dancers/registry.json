@@ -45,5 +45,11 @@
       "rig": "mixamo",
       "dance": "retarget:samba"
     }
+  ],
+  "clips": [
+    { "id": "twerk", "file": "models/dancers/mx_twerk.glb", "source": "Mixamo (Adobe), in-app use", "moves": [3, 7] },
+    { "id": "belly", "file": "models/dancers/mx_belly.glb", "source": "Mixamo (Adobe), in-app use", "moves": [5] },
+    { "id": "salsa", "file": "models/dancers/mx_salsa.glb", "source": "Mixamo (Adobe), in-app use", "moves": [0, 4] },
+    { "id": "samba", "file": "models/dancers/mx_samba.glb", "source": "Mixamo (Adobe), in-app use", "moves": [1, 2, 6] }
   ]
 }
