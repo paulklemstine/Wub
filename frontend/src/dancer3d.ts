@@ -384,10 +384,24 @@ export class RaveDancer3D {
     const def = models.find((m) => m.id === id) || models[0];
     if (!def) return false;
     if (this.model && this.scene) {
+      // Teardown must be idempotent against the bundle cache: re-selecting
+      // a model returns the SAME scene object, so leftover hull shells would
+      // stack up coplanar and z-fight (shimmering far/near outline). Collect
+      // hulls first — removing during traverse would skip siblings.
+      const doomed: THREE.Object3D[] = [];
       this.model.traverse((o: THREE.Object3D) => {
         const mesh = o as THREE.SkinnedMesh;
-        if (mesh.isSkinnedMesh && mesh.geometry) mesh.geometry.dispose();
+        if (mesh.isSkinnedMesh) {
+          if (mesh.geometry) mesh.geometry.dispose();
+          const m = mesh.material as THREE.Material | THREE.Material[] | undefined;
+          if (Array.isArray(m)) m.forEach((x) => x.dispose());
+          else if (m && typeof m.dispose === "function") m.dispose();
+        }
+        if (o.userData.isHull) doomed.push(o);
       });
+      for (const d of doomed) {
+        if (d.parent) d.parent.remove(d);
+      }
       const oldHullGeos = this.model.userData.hullGeos as THREE.BufferGeometry[] | undefined;
       if (oldHullGeos) for (const g of oldHullGeos) g.dispose();
       this.scene.remove(this.model);
@@ -466,6 +480,7 @@ export class RaveDancer3D {
           hull.scale.copy(mesh.scale);
           hull.frustumCulled = false;
           hull.renderOrder = 2;
+          hull.userData.isHull = true;
           parent.add(hull);
         }
       }
