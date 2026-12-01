@@ -454,6 +454,23 @@ export class RaveDancer3D {
     try {
       const { scene: group } = await this.loadBundle(this.resolveUrl(def.file));
       if (token !== this.loadToken) return false;
+      // Purge stale hulls from a cached group (see the overlap race
+      // above): a superseded select may have injected hulls into this
+      // shared scene. Collect-then-remove so the traverse never skips.
+      {
+        const stale: THREE.Object3D[] = [];
+        group.traverse((o: THREE.Object3D) => {
+          if (o.userData.isHull) stale.push(o);
+        });
+        for (const d of stale) {
+          if (d.parent) d.parent.remove(d);
+          const dg = (d as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+          if (dg && typeof dg.dispose === "function") dg.dispose();
+          const dm = (d as THREE.Mesh).material as THREE.Material | undefined;
+          if (dm && typeof dm.dispose === "function") dm.dispose();
+        }
+        delete group.userData.hullGeos;
+      }
       this.model = group;
       this.modelId = def.id;
       // All vendored rigs face the stage natively (verified: Quaternius
@@ -533,11 +550,18 @@ export class RaveDancer3D {
 
       // Mocap: load the shared clip pack once, then bind THIS model's bones
       // to the source rig. Failures fall back to pure procedural silently.
+      // The token re-check closes an overlap race: without it a stale,
+      // superseded selectModel keeps running past the shared mocap await
+      // and injects a second hull layer into the cached bundle (coplanar
+      // neon shells z-fight per-pixel, which reads as inverted occlusion).
+      let mocapOk = false;
       try {
-        if (await this.ensureMocap()) this.bindMocap();
+        mocapOk = await this.ensureMocap();
       } catch {
         this.mocap = null;
       }
+      if (token !== this.loadToken) return false;
+      if (mocapOk) this.bindMocap();
 
       this.buildProps(group);
       this.applyDepthDebug();
