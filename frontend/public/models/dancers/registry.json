@@ -35,6 +35,42 @@
       "credit": "Stylized Low Poly Character by Brett Post, CC-BY 4.0",
       "rig": "mixamo",
       "dance": "retarget:samba"
+    },
+    {
+      "id": "tanktop",
+      "label": "TANK TOP",
+      "file": "models/dancers/tanktop.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "reddress",
+      "label": "RED DRESS",
+      "file": "models/dancers/reddress.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "casual",
+      "label": "CASUAL",
+      "file": "models/dancers/casual.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "street",
+      "label": "STREET",
+      "file": "models/dancers/street.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "greendress",
+      "label": "GREEN DRESS",
+      "file": "models/dancers/greendress.glb",
+      "license": "CC0 by Quaternius",
+      "dance": "retarget:samba",
+      "altClips": ["Kick_Left", "Kick_Right", "Wave"]
     }
   ],
   "clips": [
