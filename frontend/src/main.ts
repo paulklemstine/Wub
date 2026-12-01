@@ -2708,13 +2708,16 @@ class WubApp {
     // NOTE: canvas visibility is NOT tied to paintA — under load paintA
     // alternates every frame, and toggling display with it makes the dancer
     // strobe. The canvas stays put; only update/draw skip a beat.
+    // The dancer itself is NOT paintA-gated (unlike the heavy 2D painters):
+    // its scene is trivial next to the lightshow shaders, and halving its
+    // update rate makes fast Mixamo moves judder visibly.
     const dancerActive = this.raveDancer3D !== null && this.raveDancer3D.isReady()
       && !document.hidden && this.lightshowPanelVisible();
     if (this.dancerShown !== dancerActive) {
       this.dancerShown = dancerActive;
       this.raveDancer3D?.setVisible(dancerActive);
     }
-    if (dancerActive && this.raveDancer3D !== null && paintA) {
+    if (dancerActive && this.raveDancer3D !== null) {
       const d3Drums = this.analyserLevel("drums");
       const d3Bass = this.analyserLevel("bass");
       const d3Vocals = this.analyserLevel("vocals");

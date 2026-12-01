@@ -162,8 +162,9 @@ export class MocapDriver {
   /**
    * Switch dances with a source-space crossfade. All library takes run
    * continuously, so the incoming dance is NOT restarted — the mixer
-   * weights ramp complementarily from the outgoing action to it, and the
-   * retargeted pose melts from one live dance into another, never popping.
+   * weights ramp complementarily from the outgoing action to it. The dip
+   * is deliberately short (a beat-boundary hit, not a melt): long blends
+   * drag limbs through non-choreographed in-betweens that read as broken.
    */
   play(idPrefix: string): boolean {
     if (!this.mixer) return false;
@@ -176,7 +177,7 @@ export class MocapDriver {
       const prev = this.actions.get(this.current);
       if (prev && prev !== act) {
         prev.setEffectiveWeight(1);
-        this.fade = { old: prev, t: 0, dur: 0.8 };
+        this.fade = { old: prev, t: 0, dur: 0.15 };
       }
     }
     this.current = id;
