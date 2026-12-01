@@ -1,8 +1,9 @@
 // -----------------------------------------------------------------------------
 // RaveDancer3D: a real rigged 3D woman dancing centre stage, rendered as a
 // neon outline (inverted hulls over a black occluding body) so she matches
-// the 2D Rave Dancer aesthetic. She wears devil/angel props and dances a
-// library of real Mixamo dances (relative-motion retarget, never absolute)
+// the 2D Rave Dancer aesthetic. She wears the Wub creature's own animated
+// eyes and mouth as a live face billboard head-mounted on the head bone,
+// devil/angel props and hair, and dances a library of real Mixamo dances (relative-motion retarget, never absolute)
 // picked per 8-beat move, with a procedural beat-driven groove underneath
 // as the blend base plus beat-pulse bounce.
 // Procedural deltas compose on top of each model's own bind pose, so every
@@ -200,12 +201,20 @@ export class RaveDancer3D {
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
 
+  private faceCanvas: HTMLCanvasElement | null = null;
+  private faceTexture: THREE.CanvasTexture | null = null;
+  // Where the creature's face is painted inside its canvas (normalised
+  // coords + draw scale). The plane counter-shifts by the drift each frame
+  // so the eyes/mouth stay glued to the head bone instead of sliding around.
+  private faceAnchor: { x: number; y: number; scale: number } | null = null;
+
   private registry: Dancer3DRegistry | null = null;
   private loader = new GLTFLoader();
   private bundleCache = new Map<string, GltfBundle>();
 
   private model: THREE.Group | null = null;
   private modelId = "";
+  private baseTurn = 0;
   private loadToken = 0;
   // Bind-pose snapshot: the groove applies relative offsets, never absolute
   // mocap quaternions, so it cannot fold a rig it was not authored for.
@@ -235,6 +244,7 @@ export class RaveDancer3D {
   private jiggleV = 0;
 
   private propGroup: THREE.Group | null = null;
+  private facePlane: THREE.Mesh | null = null;
   private tailSegs: THREE.Object3D[] = [];
   private wingL: THREE.Object3D | null = null;
   private wingR: THREE.Object3D | null = null;
@@ -278,13 +288,17 @@ export class RaveDancer3D {
     return true;
   }
 
-  public attachFace(_canvas: HTMLCanvasElement | null): void {
-    // Face overlay removed: the 3D dancer performs without the Wub
-    // eyes/mouth billboard. Kept as a no-op so existing callers compile.
+  public attachFace(canvas: HTMLCanvasElement | null): void {
+    this.faceCanvas = canvas;
+    if (this.faceTexture) {
+      this.faceTexture.dispose();
+      this.faceTexture = null;
+    }
   }
 
-  /** Face overlay removed; kept as a no-op so existing callers compile. */
-  public setFaceAnchor(_anchor: { x: number; y: number; scale: number } | null): void {
+  /** Per-frame face location inside the face canvas (same anchor the 2D duo uses). */
+  public setFaceAnchor(anchor: { x: number; y: number; scale: number } | null): void {
+    this.faceAnchor = anchor;
   }
 
   public setVisible(on: boolean): void {
@@ -379,6 +393,8 @@ export class RaveDancer3D {
       });
       this.propGroup = null;
     }
+    this.facePlane = null;
+    this.faceTexture = null;
     this.tailSegs = [];
     this.wingL = null;
     this.wingR = null;
@@ -391,6 +407,10 @@ export class RaveDancer3D {
       if (token !== this.loadToken) return false;
       this.model = group;
       this.modelId = def.id;
+      // Quaternius rigs author forward as Blender +Y, which their -90° X
+      // armature maps to world -Z (away from the camera); Mixamo rigs face
+      // +Z natively. Turn non-Mixamo models to face the stage.
+      this.baseTurn = def.rig === "mixamo" ? 0 : Math.PI;
       this.scene.add(group);
       const skinned = this.findSkinned(group);
       if (!skinned || !skinned.skeleton) return false;
@@ -595,6 +615,15 @@ export class RaveDancer3D {
       );
       this.halo.rotation.x = Math.PI / 2.2;
       props.add(this.halo);
+    }
+
+    if (this.faceCanvas) {
+      this.faceTexture = new THREE.CanvasTexture(this.faceCanvas);
+      this.faceTexture.colorSpace = THREE.SRGBColorSpace;
+      const faceMat = new THREE.MeshBasicMaterial({ map: this.faceTexture, transparent: true, depthTest: true });
+      this.facePlane = new THREE.Mesh(new THREE.PlaneGeometry(0.30 * h, 0.24 * h), faceMat);
+      this.facePlane.renderOrder = 4;
+      props.add(this.facePlane);
     }
 
     this.buildHair(h);
@@ -1069,7 +1098,7 @@ export class RaveDancer3D {
     // procedural sideways drift and turn so they stop fighting the mocap.
     const libLead = 1 - 0.6 * this.mocapWeight;
     this.model.position.x = (Math.sin(this.time * (bpm / 60) * Math.PI) * 0.03 * h + this.shiftXAmt * h) * libLead;
-    this.model.rotation.y = Math.sin(this.time * 0.5) * 0.12 * libLead;
+    this.model.rotation.y = this.baseTurn + Math.sin(this.time * 0.5) * 0.12 * libLead;
     this.applyMocap(step, move);
 
     if (!this.camera || !this.propGroup) return;
@@ -1079,6 +1108,28 @@ export class RaveDancer3D {
     const fwd = new THREE.Vector3(this.tmpPos.x, this.tmpPos.y, this.tmpPos.z);
     const camRight = this.camRight;
     const camUp = this.camUp;
+
+    if (this.facePlane && this.faceTexture && this.boneWorld("head", this.tmpPos) && this.camera) {
+      const headPos = this.tmpPos.clone();
+      this.tmpPos.copy(this.camera.position).sub(headPos).normalize();
+      // Eye-level anchor: a touch above the head joint, pushed toward the
+      // viewer so the billboard floats just off the face.
+      const planeW = 0.30 * h;
+      const planeH = 0.24 * h;
+      this.facePlane.position.copy(headPos)
+        .addScaledVector(camUp, 0.02 * h)
+        .addScaledVector(this.tmpPos, 0.10 * h);
+      // The face drifts around its canvas; counter-shift the plane so the
+      // painted eyes/mouth stay glued to the anchor point.
+      const fa = this.faceAnchor;
+      if (fa) {
+        this.facePlane.position
+          .addScaledVector(camRight, -(fa.x - 0.5) * planeW)
+          .addScaledVector(camUp, (fa.y - 0.5) * planeH);
+      }
+      this.facePlane.quaternion.copy(this.camera.quaternion);
+      this.faceTexture.needsUpdate = true;
+    }
 
     const chest = this.bones.get("chest") ? "chest" : "spine";
     const hips = this.bones.get("hips") ? "hips" : "spine";
