@@ -53,6 +53,9 @@ export interface Dancer3DModelDef {
   credit?: string;
   rig?: string;
   altClips?: string[];
+  /** Static yaw (degrees) applied under the procedural sway so a rig
+   * authored facing away from +Z can face the camera. */
+  turnY?: number;
 }
 
 interface DancerClipDef {
@@ -276,6 +279,9 @@ export class RaveDancer3D {
 
   private model: THREE.Group | null = null;
   private modelId = "";
+  /** Per-model base yaw (radians) from registry turnY; the per-frame sway
+   * composes on top so a backwards-authored rig stays facing the camera. */
+  private baseTurnY = 0;
   private loadToken = 0;
   // Bind-pose snapshot: the groove applies relative offsets, never absolute
   // mocap quaternions, so it cannot fold a rig it was not authored for.
@@ -558,10 +564,15 @@ export class RaveDancer3D {
       }
       this.model = group;
       this.modelId = def.id;
-      // All vendored rigs face the stage natively (verified: Quaternius
-      // toes point +Z, Mixamo faces +Z), so no base turn is applied. (A pi
+      // Most vendored rigs face the stage natively (verified: Quaternius
+      // toes point +Z, Mixamo faces +Z), but a rig authored facing away
+      // carries a static turnY (degrees) in the registry; it composes under
+      // the procedural sway in update() instead of fighting it. (A global pi
       // turn was tried per facing reports; it put the limbs toward the
-      // camera with the torso away, confirming the unturned pose is front.)
+      // camera with the torso away, confirming the unturned pose is front
+      // for the native rigs.)
+      this.baseTurnY = ((def.turnY ?? 0) * Math.PI) / 180;
+      group.rotation.y = this.baseTurnY;
       // The skinned check MUST precede scene.add: staging a skeleton-less
       // group leaves the camera inside it (fullscreen hull-color fill).
       const skinned = this.findSkinned(group);
@@ -1468,7 +1479,7 @@ export class RaveDancer3D {
     // procedural sideways drift and turn so they stop fighting the mocap.
     const libLead = 1 - 0.6 * this.mocapWeight;
     this.model.position.x = (Math.sin(this.time * (bpm / 60) * Math.PI) * 0.03 * h + this.shiftXAmt * h) * libLead;
-    this.model.rotation.y = Math.sin(this.time * 0.5) * 0.12 * libLead;
+    this.model.rotation.y = this.baseTurnY + Math.sin(this.time * 0.5) * 0.12 * libLead;
     this.applyMocap(step, move);
 
     if (!this.camera || !this.propGroup) return;
