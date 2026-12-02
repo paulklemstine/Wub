@@ -17,6 +17,33 @@
       "credit": "Stylized Low Poly Character by Brett Post, CC-BY 4.0",
       "rig": "mixamo",
       "dance": "retarget:samba"
+    },
+    {
+      "id": "jtoastie_generic_female",
+      "label": "GENERIC FEMALE",
+      "file": "models/dancers/jtoastie_generic_female.glb",
+      "license": "CC-BY 3.0 by J-Toastie",
+      "credit": "Generic Female by J-Toastie, CC-BY 3.0 (poly.pizza/m/qot6C6GS9U)",
+      "rig": "humanoid",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "jtoastie_female_officer",
+      "label": "FEMALE OFFICER",
+      "file": "models/dancers/jtoastie_female_officer.glb",
+      "license": "CC-BY 3.0 by J-Toastie",
+      "credit": "Female Officer by J-Toastie, CC-BY 3.0 (poly.pizza/m/g6Pu2llnES)",
+      "rig": "humanoid",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "jtoastie_citizen3",
+      "label": "CITIZEN 3",
+      "file": "models/dancers/jtoastie_citizen3.glb",
+      "license": "CC-BY 3.0 by J-Toastie",
+      "credit": "Citizen 3 by J-Toastie, CC-BY 3.0 (poly.pizza/m/26UC5iU4Fk)",
+      "rig": "humanoid",
+      "dance": "retarget:samba"
     }
   ],
   "clips": [
