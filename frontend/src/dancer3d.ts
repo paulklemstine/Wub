@@ -1291,7 +1291,7 @@ export class RaveDancer3D {
       this.mouthTex = new THREE.CanvasTexture(this.mouthCanvas);
       this.mouthTex.colorSpace = THREE.SRGBColorSpace;
       const mouthMat = new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true, depthTest: true });
-      this.mouthPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.30 * h, 0.30 * h), mouthMat);
+      this.mouthPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.15 * h, 0.15 * h), mouthMat);
       this.mouthPlane.renderOrder = 4;
       this.mouthGroup = new THREE.Group();
       this.mouthGroup.add(this.mouthPlane);
