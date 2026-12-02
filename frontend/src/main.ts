@@ -1399,6 +1399,11 @@ class WubApp {
         const v = Number(lsGain.value);
         this.lightshow?.setState({ intensity: Number.isFinite(v) ? v : 0 });
       });
+      // Apply the markup default on load so first paint matches the slider.
+      if (lsGain) {
+        const v = Number(lsGain.value);
+        this.lightshow?.setState({ intensity: Number.isFinite(v) ? v : 0 });
+      }
       const lsSpd = document.getElementById("ls-speed-slider") as HTMLInputElement | null;
       lsSpd?.addEventListener("input", () => {
         const v = Number(lsSpd.value);
