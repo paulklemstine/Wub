@@ -17,6 +17,15 @@
       "credit": "Stylized Low Poly Character by Brett Post, CC-BY 4.0",
       "rig": "mixamo",
       "dance": "retarget:samba"
+    },
+    {
+      "id": "ema",
+      "label": "EMA",
+      "file": "models/dancers/ema.glb",
+      "license": "CC0 1.0 by THEUNSEENVULGA",
+      "credit": "EMA by THEUNSEENVULGA (CC0 1.0)",
+      "rig": "mixamo",
+      "dance": "retarget:samba"
     }
   ],
   "clips": [
