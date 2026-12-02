@@ -276,19 +276,21 @@ export class RaveDancer3D {
   // Head-local +X (the model's own left side), captured with the frame
   // above: the rainbow eye orbs ride the skull through any head turn.
   private faceSideL = new THREE.Vector3(1, 0, 0);
-  // Rainbow light orbs: two eye spheres (mix/beat driven) plus one mouth
   // Rainbow eye orbs (mix/beat driven). World-space meshes in the prop
   // group, re-anchored to the head bone every frame like the face billboard.
   private eyeL: THREE.Mesh | null = null;
   private eyeR: THREE.Mesh | null = null;
   private eyeMat: THREE.ShaderMaterial | null = null;
-  /** 3D wub-bear mouth gadget: a live-drawn canvas (lips + inner mouth that
-   * opens with the voice, vowel-shaped) on a plane rigidly head-locked —
-   * its orientation derives from the head bone each frame, so it rides the
-   * skull in 3D instead of billboarding to the camera. */
-  private mouthCanvas: HTMLCanvasElement | null = null;
-  private mouthTex: THREE.CanvasTexture | null = null;
-  private mouthPlane: THREE.Mesh | null = null;
+  /** 3D wub-bear mouth gadget: glossy ruby lipstick ring + inner cavity that
+   * opens with the voice, tongue + teeth, vowel-shaped. Half the width of
+   * the old billboard; the whole group is rigidly head-locked (orientation
+   * derives from the head bone each frame) so it rides the skull in 3D. */
+  private mouthGroup: THREE.Group | null = null;
+  private lipRing: THREE.Mesh | null = null;
+  private lipMat: THREE.MeshStandardMaterial | null = null;
+  private mouthCavity: THREE.Mesh | null = null;
+  private mouthTongue: THREE.Mesh | null = null;
+  private mouthTeeth: THREE.Mesh | null = null;
   private mouthBaseQ = new THREE.Quaternion();
   private eyeUniforms = {
     uTime: { value: 0 },
@@ -402,9 +404,9 @@ export class RaveDancer3D {
     return m;
   }
 
-  /** Rainbow light-orb shader: psychedelic bands cycling over the sphere,
-   * brightness pumped by one audio drive value. Spheres need no skinning,
-   * so this is a plain object-space shader (no chunk imports). */
+  /** Blinding eye-light shader: one rainbow color at a time, morphing
+   * hypnotically slow, driven to white-hot intensity by the audio drive.
+   * Spheres need no skinning (plain object-space shader, no chunk imports). */
   private orbMaterial(uniforms: { uTime: { value: number }; uDrive: { value: number }; uHue: { value: number }; uR: { value: number } }): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms,
@@ -431,12 +433,15 @@ export class RaveDancer3D {
         }
         void main() {
           vec3 q = vP / max(uR, 1e-6);
-          float swirl = 0.5 + 0.5 * sin(q.y * 7.0 + uTime * 3.2 + sin(atan(q.z, q.x) * 3.0 + uTime * 2.1) * 1.6);
-          float hue = fract(uHue + uTime * 0.11 + swirl * 0.3);
-          float val = (0.55 + 0.75 * clamp(uDrive, 0.0, 1.5)) * (0.72 + 0.5 * swirl);
-          vec3 col = hsv2rgb(vec3(hue, 1.0, val));
+          // Faint slow texture so the surface is not perfectly flat; the
+          // read is one blinding color morphing hypnotically through the
+          // rainbow, not a busy pattern.
+          float grain = 0.92 + 0.08 * sin(q.y * 20.0 + uTime * 1.5);
+          float hue = fract(uHue + uTime * 0.022 + grain * 0.02);
+          float val = (2.4 + 2.2 * clamp(uDrive, 0.0, 1.5)) * grain;
+          vec3 col = hsv2rgb(vec3(hue, 0.92, 1.0)) * val;
           float rim = pow(1.0 - abs(normalize(vNv).z), 1.5);
-          col += rim * 0.35 * vec3(0.7, 0.9, 1.0);
+          col += rim * 0.5 * vec3(0.7, 0.9, 1.0);
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -487,57 +492,6 @@ export class RaveDancer3D {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-  }
-
-  /** Wub-bear stage mouth, painted live each frame: big rounded lips with a
-   * rainbow stroke, inner cavity opening with the voice, tongue + teeth,
-   * vowel-shaped (OO tall-narrow, AH/EE wide). 256px canvas, redrawn only
-   * while the dancer is on stage. */
-  private drawMouth(vowel: string, voice: number): void {
-    const cv = this.mouthCanvas;
-    if (!cv) return;
-    const g = cv.getContext("2d");
-    if (!g) return;
-    const v = (vowel || "").toUpperCase();
-    let wMul = 1;
-    let hMul = 1;
-    if (v.includes("OO") || v.includes("UU")) { wMul = 0.62; hMul = 1.25; }
-    else if (v === "O" || v.includes("OH") || v.includes("AU")) { wMul = 0.8; hMul = 1.1; }
-    else if (v.includes("EE") || v.includes("II")) { wMul = 1.3; hMul = 0.6; }
-    else if (v.includes("AH") || v.includes("AA")) { wMul = 1.2; hMul = 0.95; }
-    const cx = 128;
-    const cy = 132;
-    const open = Math.max(0, Math.min(1, voice));
-    const lipW = 104 * wMul;
-    const lipH = 62 * hMul + 44 * open;
-    g.clearRect(0, 0, 256, 256);
-    // Lips: dark cushioned ring.
-    g.fillStyle = "#5c0f22";
-    g.beginPath();
-    g.ellipse(cx, cy, lipW, lipH, 0, 0, Math.PI * 2);
-    g.fill();
-    // Rainbow lip stroke, hue cycling with the same clock as the rim.
-    g.strokeStyle = `hsl(${Math.round((this.time * 12) % 360)}, 100%, 60%)`;
-    g.lineWidth = 9;
-    g.stroke();
-    // Inner cavity: opens with the voice.
-    const cavH = Math.max(3, (10 + 92 * open) * hMul);
-    const cavW = lipW * 0.68;
-    g.fillStyle = "#0a0208";
-    g.beginPath();
-    g.ellipse(cx, cy + 6, cavW, cavH, 0, 0, Math.PI * 2);
-    g.fill();
-    if (open > 0.12) {
-      // Tongue.
-      g.fillStyle = "#e2497a";
-      g.beginPath();
-      g.ellipse(cx, cy + 6 + cavH * 0.45, cavW * 0.52, cavH * 0.42, 0, 0, Math.PI * 2);
-      g.fill();
-      // Teeth bar.
-      g.fillStyle = "#f4f1e8";
-      const teethH = Math.min(16, 5 + 22 * open);
-      g.fillRect(cx - cavW * 0.62, cy + 6 - cavH - 2, cavW * 1.24, teethH);
-    }
   }
 
   /** On-screen diagnostics (?dbg=1): stage-by-stage selectModel progress in
@@ -797,12 +751,12 @@ export class RaveDancer3D {
     this.eyeL = null;
     this.eyeR = null;
     this.eyeMat = null;
-    if (this.mouthTex) {
-      this.mouthTex.dispose();
-      this.mouthTex = null;
-    }
-    this.mouthCanvas = null;
-    this.mouthPlane = null;
+    this.mouthGroup = null;
+    this.lipRing = null;
+    this.lipMat = null;
+    this.mouthCavity = null;
+    this.mouthTongue = null;
+    this.mouthTeeth = null;
     this.eyeBeamL = null;
     this.eyeBeamR = null;
     this.mouthBeam = null;
@@ -1268,24 +1222,48 @@ export class RaveDancer3D {
       this.eyeR = new THREE.Mesh(eyeGeo, this.eyeMat);
       props.add(this.eyeL);
       props.add(this.eyeR);
-      // Mouth gadget: live 2D bear mouth (lips + voice-opened cavity,
-      // vowel-shaped) on a plane rigidly head-locked below. Q maps the
-      // plane frame onto the head-local face frame captured above.
-      this.mouthCanvas = document.createElement("canvas");
-      this.mouthCanvas.width = 256;
-      this.mouthCanvas.height = 256;
-      this.mouthTex = new THREE.CanvasTexture(this.mouthCanvas);
-      this.mouthTex.colorSpace = THREE.SRGBColorSpace;
-      const mouthMat = new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true, depthTest: true });
-      this.mouthPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.30 * h, 0.30 * h), mouthMat);
-      this.mouthPlane.renderOrder = 4;
+      // Mouth gadget: real 3D wub-bear lips — glossy ruby ring (half the old
+      // billboard's width), dark cavity behind it, tongue + teeth inside.
+      // Q maps the group frame onto the head-local face frame captured
+      // above, so the whole mouth rides the skull rigidly in 3D.
+      const lipW = 0.15 * h;
+      const lipR = lipW * 0.36;
+      const lipTube = lipW * 0.14;
+      this.lipMat = new THREE.MeshStandardMaterial({
+        color: "#e00751", roughness: 0.32, metalness: 0.15,
+        emissive: new THREE.Color("#ff2e93"), emissiveIntensity: 0.25,
+      });
+      this.lipRing = new THREE.Mesh(new THREE.TorusGeometry(lipR, lipTube, 14, 40), this.lipMat);
+      this.lipRing.renderOrder = 5;
+      this.mouthCavity = new THREE.Mesh(
+        new THREE.CircleGeometry(lipR * 0.82, 28),
+        new THREE.MeshBasicMaterial({ color: "#0a0208", depthTest: false, transparent: true })
+      );
+      this.mouthCavity.position.z = -lipTube * 0.9;
+      this.mouthCavity.renderOrder = 6;
+      this.mouthTongue = new THREE.Mesh(
+        new THREE.SphereGeometry(lipR * 0.5, 18, 14),
+        new THREE.MeshStandardMaterial({ color: "#e2497a", roughness: 0.55, depthTest: false, transparent: true })
+      );
+      this.mouthTongue.scale.set(1, 0.45, 0.5);
+      this.mouthTongue.position.set(0, -lipR * 0.30, -lipTube * 0.2);
+      this.mouthTongue.renderOrder = 6;
+      this.mouthTeeth = new THREE.Mesh(
+        new THREE.BoxGeometry(lipR * 1.05, lipR * 0.28, lipR * 0.2),
+        new THREE.MeshStandardMaterial({ color: "#f4f1e8", roughness: 0.6, depthTest: false, transparent: true })
+      );
+      this.mouthTeeth.position.set(0, lipR * 0.48, -lipTube * 0.1);
+      this.mouthTeeth.renderOrder = 6;
+      this.mouthGroup = new THREE.Group();
+      this.mouthGroup.add(this.lipRing, this.mouthCavity, this.mouthTongue, this.mouthTeeth);
+      this.mouthGroup.visible = false;
       const mBasis = new THREE.Matrix4().makeBasis(
         this.faceSideL.clone(),
         this.faceUpL.clone(),
         this.faceFwdL.clone()
       );
       this.mouthBaseQ.setFromRotationMatrix(mBasis);
-      props.add(this.mouthPlane);
+      props.add(this.mouthGroup);
       // God-ray cones: apex at the emitter, beam extending local +Y.
       // Eye beams are slim lasers; the mouth beam runs wider and shorter.
       const eyeLen = 1.0 * h;
@@ -1874,7 +1852,7 @@ export class RaveDancer3D {
     // kick; the mouth opens and brightens with the voice stem.
     this.vocSmooth += ((env.vocals || 0) - this.vocSmooth) * Math.min(1, step * 8);
     const headBone = this.bones.get("head");
-    if (headBone && (this.eyeL || this.mouthPlane) && this.boneWorld("head", this.tmpPos)) {
+    if (headBone && (this.eyeL || this.mouthGroup) && this.boneWorld("head", this.tmpPos)) {
       const headPos = this.tmpPos.clone();
       headBone.getWorldQuaternion(this.tmpQ);
       const fwdW = this.tmpA.copy(this.faceFwdL).applyQuaternion(this.tmpQ);
@@ -1898,16 +1876,35 @@ export class RaveDancer3D {
         this.eyeUniforms.uTime.value = this.time;
         this.eyeUniforms.uDrive.value = 0.35 + this.beatPulse;
       }
-      if (this.mouthPlane && this.mouthCanvas && this.mouthTex) {
-        // Lips sit just above the head joint (the joint itself is throat
-        // level); the plane rides the lip surface, oriented by the head
-        // bone through mouthBaseQ so it stays glued in 3D through turns.
-        this.mouthPlane.position.copy(headPos)
+      if (this.mouthGroup) {
+        // Seat the lips on the mask surface; the group orientation is the
+        // head orientation composed with the base frame, so the mouth
+        // rides the skull rigidly in 3D through turns.
+        this.mouthGroup.position.copy(headPos)
           .addScaledVector(upW, 0.072 * h)
           .addScaledVector(fwdW, 0.075 * h);
-        this.mouthPlane.quaternion.copy(this.tmpQ).multiply(this.mouthBaseQ);
-        this.drawMouth(env.vowel ?? "", this.vocSmooth);
-        this.mouthTex.needsUpdate = true;
+        this.mouthGroup.quaternion.copy(this.tmpQ).multiply(this.mouthBaseQ);
+        const v = (env.vowel ?? "").toUpperCase();
+        let wMul = 1;
+        if (v.includes("OO") || v.includes("UU")) wMul = 0.72;
+        else if (v === "O" || v.includes("OH") || v.includes("AU")) wMul = 0.9;
+        else if (v.includes("EE") || v.includes("II")) wMul = 1.3;
+        else if (v.includes("AH") || v.includes("AA")) wMul = 1.18;
+        const open = Math.max(0, Math.min(1.5, this.vocSmooth * 1.4));
+        if (this.lipRing) this.lipRing.scale.set(wMul, 0.45 + 0.95 * open, 1);
+        if (this.mouthCavity) this.mouthCavity.scale.set(wMul * (0.8 + 0.2 * open), Math.max(0.08, open * 1.05), 1);
+        if (this.mouthTongue) {
+          this.mouthTongue.scale.set(wMul, 0.45 * Math.max(0.2, open), 0.5);
+          this.mouthTongue.visible = open > 0.12;
+        }
+        if (this.mouthTeeth) this.mouthTeeth.visible = open > 0.18;
+        if (this.lipMat) this.lipMat.emissiveIntensity = 0.25 + 0.6 * this.beatPulse;
+        // Facing gate: hide when the skull turns away so lips never paste
+        // over the back of the head (same rule as the old billboard).
+        if (this.camera) {
+          const facingM = fwdW.dot(this.tmpC.copy(this.camera.position).sub(headPos).normalize());
+          this.mouthGroup.visible = facingM > 0.05;
+        }
       }
       // God-rays: root each beam at its emitter orb, aim along head-forward,
       // width-pulsed by its own audio stem (kick for eyes, voice for mouth).
@@ -1929,8 +1926,8 @@ export class RaveDancer3D {
         aimBeam(this.eyeBeamL, this.eyeL.position, 0.3 * this.beatPulse);
         aimBeam(this.eyeBeamR, this.eyeR.position, 0.3 * this.beatPulse);
       }
-      if (this.mouthPlane) {
-        aimBeam(this.mouthBeam, this.mouthPlane.position, 0.8 * this.vocSmooth);
+      if (this.mouthGroup && this.mouthGroup.visible) {
+        aimBeam(this.mouthBeam, this.mouthGroup.position, 0.8 * this.vocSmooth);
       }
     }
 
