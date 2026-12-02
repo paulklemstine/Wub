@@ -19,15 +19,15 @@
 //   GLBs kept on disk)
 //   tanktop / reddress / casual / street / greendress ... CC0 by Quaternius
 //   (delisted: A-pose rigs never retargeted cleanly; GLBs kept on disk)
-//   kaykit_female_rogue / kaykit_female_mage ... CC0 1.0 by KayKit
-//   (Adventurers Character Pack; T-pose Blender rig, 41 joints, 16/19 slots —
-//   no neck/shoulder bones; calibrateRestPose aligns the arm chains)
+//   kaykit_female_rogue / kaykit_female_mage ... delisted (stylized look
+//   rejected on stage; GLBs kept on disk)
 //   dance source ........................ Mixamo (Adobe), in-app use
 // If WebGL or a model fails, the caller falls back to the 2D RaveDancer.
 // -----------------------------------------------------------------------------
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { MocapDriver } from "./mocap";
 import { VERSION_INFO } from "./version";
 
@@ -268,7 +268,7 @@ export class RaveDancer3D {
   private showFace = false;
 
   private registry: Dancer3DRegistry | null = null;
-  private loader = new GLTFLoader();
+  private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private bundleCache = new Map<string, GltfBundle>();
 
   private model: THREE.Group | null = null;
