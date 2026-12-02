@@ -25,7 +25,6 @@
       "license": "CC-BY 3.0 by fbsomega",
       "credit": "Hip Hop Dancing by fbsomega, CC-BY 3.0 (poly.pizza/m/Z7EoAIPzBz)",
       "rig": "mixamo",
-      "turnY": 180,
       "dance": "retarget:samba"
     }
   ],
