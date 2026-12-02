@@ -275,6 +275,25 @@ export class RaveDancer3D {
   // mocap quaternions, so it cannot fold a rig it was not authored for.
   private bindPose = new Map<string, { p: THREE.Vector3; q: THREE.Quaternion }>();
   private bones = new Map<string, THREE.Bone>();
+  private dbgOverlay: HTMLElement | null = null;
+
+  /** On-screen diagnostics (?dbg=1): stage-by-stage selectModel progress in
+   * a fixed DOM overlay, so a frozen/red canvas still leaves evidence. */
+  private dbg(msg: string): void {
+    try {
+      if (typeof location === "undefined" || !new URLSearchParams(location.search).has("dbg")) return;
+      if (!this.dbgOverlay && typeof document !== "undefined") {
+        const el = document.createElement("div");
+        el.id = "dancer-dbg";
+        el.style.cssText = "position:fixed;left:8px;top:8px;z-index:99999;background:rgba(0,0,0,.88);color:#0f0;font:11px/1.4 monospace;white-space:pre;max-width:92vw;max-height:44vh;overflow:auto;padding:8px;border:1px solid #0f0;pointer-events:none;";
+        document.body.appendChild(el);
+        this.dbgOverlay = el;
+      }
+      if (this.dbgOverlay) this.dbgOverlay.textContent += msg + "\n";
+    } catch {
+      // Diagnostics must never break the app.
+    }
+  }
   // Real mocap clips (Mixamo dances) played through relative-motion
   // retargeting; the procedural groove keeps running underneath as the
   // blend base and the no-mocap fallback.
@@ -334,6 +353,15 @@ export class RaveDancer3D {
     if (!canvas) return false;
     try {
       this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      const gl = this.renderer.getContext();
+      const dbgExt = gl.getExtension("WEBGL_debug_renderer_info");
+      const gpu = dbgExt ? String(gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL) || "masked") : "masked";
+      this.dbg(`gpu=${gpu} floatVT=${gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS)} maxVUniforms=${gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)}`);
+    } catch (e) {
+      this.dbg("renderer failed: " + (e instanceof Error ? e.message : String(e)));
+      this.renderer = null;
+      return false;
+    }
     } catch {
       this.renderer = null;
       return false;
@@ -508,6 +536,7 @@ export class RaveDancer3D {
     try {
       const { scene: group } = await this.loadBundle(this.resolveUrl(def.file));
       if (token !== this.loadToken) return false;
+      this.dbg(`loaded ${def.id}; meshes=${(() => { let n = 0; group.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) n++; }); return n; })()}`);
       // Purge stale hulls from a cached group (see the overlap race
       // above): a superseded select may have injected hulls into this
       // shared scene. Collect-then-remove so the traverse never skips.
@@ -535,10 +564,12 @@ export class RaveDancer3D {
       // group leaves the camera inside it (fullscreen hull-color fill).
       const skinned = this.findSkinned(group);
       if (!skinned || !skinned.skeleton) {
+        this.dbg(`NO SKINNED MESH id=${def.id}`);
         this.model = null;
         this.modelId = prevModelId;
         return false;
       }
+      this.dbg(`skinned ok joints=${skinned.skeleton.bones.length}`);
       this.scene.add(group);
       addedGroup = group;
 
@@ -629,6 +660,7 @@ export class RaveDancer3D {
       this.camera.near = Math.max(0.01, dist / 100);
       this.camera.far = dist * 10;
       this.camera.updateProjectionMatrix();
+      this.dbg(`framed H=${this.modelHeight.toFixed(1)} dist=${dist.toFixed(1)} near=${this.camera.near.toFixed(2)} far=${this.camera.far.toFixed(0)}`);
 
       // Groove: snapshot every slotted bone's bind transform. The per-frame
       // update composes small relative offsets on top, so the dance can
@@ -654,9 +686,12 @@ export class RaveDancer3D {
 
       this.buildProps(group);
       this.applyDepthDebug();
+      this.dbg(`props ok tail=${this.tailStyle} showTail=${this.showTail}`);
       this.ready = true;
+      this.dbg(`READY ${def.id}`);
       return true;
     } catch (e) {
+      this.dbg(`FAIL ${def.id}: ${(e instanceof Error ? e.stack || e.message : String(e)).slice(0, 300)}`);
       console.warn("selectModel failed, stage reverted:", def.id, e);
       // Never leave a half-built model on stage: a group added to the scene
       // before the failure (camera never reframed to it) fills the viewport
