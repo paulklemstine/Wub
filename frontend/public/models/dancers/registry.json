@@ -17,51 +17,6 @@
       "credit": "Stylized Low Poly Character by Brett Post, CC-BY 4.0",
       "rig": "mixamo",
       "dance": "retarget:samba"
-    },
-    {
-      "id": "ema",
-      "label": "EMA",
-      "file": "models/dancers/ema.glb",
-      "license": "CC0 1.0 by THEUNSEENVULGA",
-      "credit": "EMA by THEUNSEENVULGA (CC0 1.0)",
-      "rig": "mixamo",
-      "dance": "retarget:samba"
-    },
-    {
-      "id": "ponytail",
-      "label": "PONYTAIL",
-      "file": "models/dancers/ponytail.glb",
-      "license": "CC0 1.0 by The-Wild-Dodo",
-      "credit": "The-Wild-Dodo (CC0 1.0, attribution not required)",
-      "rig": "mixamo",
-      "dance": "retarget:samba"
-    },
-    {
-      "id": "tanktop",
-      "label": "TANK TOP",
-      "file": "models/dancers/tanktop.glb",
-      "license": "CC0 by Quaternius",
-      "credit": "Quaternius (CC0 1.0)",
-      "rig": "humanoid",
-      "dance": "retarget:samba"
-    },
-    {
-      "id": "casual",
-      "label": "CASUAL",
-      "file": "models/dancers/casual.glb",
-      "license": "CC0 by Quaternius",
-      "credit": "Quaternius (CC0 1.0)",
-      "rig": "humanoid",
-      "dance": "retarget:samba"
-    },
-    {
-      "id": "greendress",
-      "label": "GREEN DRESS",
-      "file": "models/dancers/greendress.glb",
-      "license": "CC0 by Quaternius",
-      "credit": "Quaternius (CC0 1.0)",
-      "rig": "humanoid",
-      "dance": "retarget:samba"
     }
   ],
   "clips": [

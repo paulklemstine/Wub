@@ -12,9 +12,6 @@
 // Models (all open-licensed, see registry.json):
 //   mannequin ........................... CC-BY 3.0 by J-Toastie (male base)
 //   clover .............................. CC-BY 4.0 by Brett Post (girl)
-//   ema ................................. CC0 1.0 by THEUNSEENVULGA (woman)
-//   ponytail ............................ CC0 1.0 by The-Wild-Dodo (woman, mixamo)
-//   tanktop / casual / greendress ....... CC0 by Quaternius (women, humanoid A-pose)
 //   michelle ............................ delisted: red-freeze on select, cause unknown (GLB kept on disk)
 //   ponytail / bgirl .................... delisted (didn't read well on stage;
 //   GLBs kept on disk)
@@ -93,9 +90,6 @@ interface Dancer3DRegistry {
 const FALLBACK_MODELS: Dancer3DModelDef[] = [
   { id: "mannequin", label: "MANNEQUIN", file: "models/dancers/mannequin.glb", license: "CC-BY 3.0 by J-Toastie", credit: "Animated Character Base by J-Toastie, CC-BY 3.0", rig: "mixamo" },
   { id: "clover", label: "CLOVER", file: "models/dancers/clover.glb", license: "CC-BY 4.0 by Brett Post", credit: "Stylized Low Poly Character by Brett Post, CC-BY 4.0", rig: "mixamo" },
-  { id: "ema", label: "EMA", file: "models/dancers/ema.glb", license: "CC0 1.0 by THEUNSEENVULGA", credit: "EMA by THEUNSEENVULGA (CC0 1.0)", rig: "mixamo" },
-  { id: "ponytail", label: "PONYTAIL", file: "models/dancers/ponytail.glb", license: "CC0 1.0 by The-Wild-Dodo", credit: "The-Wild-Dodo (CC0 1.0, attribution not required)", rig: "mixamo" },
-  { id: "greendress", label: "GREEN DRESS", file: "models/dancers/greendress.glb", license: "CC0 by Quaternius", credit: "Quaternius (CC0 1.0)", rig: "humanoid" },
 ];
 
 // Library of real Mixamo dances, played through relative-motion

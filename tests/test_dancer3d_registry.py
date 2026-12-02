@@ -16,7 +16,7 @@ def load_registry():
 
 def test_registry_lists_models():
     reg = load_registry()
-    assert len(reg["models"]) >= 5
+    assert len(reg["models"]) >= 2
 
 
 def parse_glb(path):
