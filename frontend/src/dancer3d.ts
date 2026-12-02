@@ -1,9 +1,12 @@
 // -----------------------------------------------------------------------------
 // RaveDancer3D: a real rigged 3D woman dancing centre stage, rendered as a
-// neon outline (inverted hulls over a black occluding body) so she matches
-// the 2D Rave Dancer aesthetic. She wears the Wub creature's own animated
-// eyes and mouth as a live face billboard head-mounted on the head bone,
-// devil/angel props and hair, and dances a library of real Mixamo dances (relative-motion retarget, never absolute)
+// neon outline (fresnel-gated inverted hulls over a black occluding body)
+// with an audio-reactive rainbow ramp, so she matches the 2D Rave Dancer
+// aesthetic. Her face is all light: rainbow eye orbs firing kick-pumped
+// god-ray cones, plus a big 3D wub-bear mouth gadget (live lips + cavity
+// opening with the voice, vowel-shaped) head-locked to the skull and
+// shooting its own voice-driven beam. All head mounts ride the head bone,
+// so everything stays glued through spins. She dances a library of real
 // picked per 8-beat move, with a procedural beat-driven groove underneath
 // as the blend base plus beat-pulse bounce.
 // Procedural deltas compose on top of each model's own bind pose, so every
@@ -43,6 +46,7 @@ export interface RaveDancerEnv {
   mix: number;
   bpm: number;
   section: string;
+  vowel?: string;
 }
 
 export interface Dancer3DModelDef {
@@ -177,6 +181,8 @@ function matchSlot(bones: THREE.Bone[], slot: string): THREE.Bone | null {
 
 const _grooveEuler = new THREE.Euler();
 const _grooveQuat = new THREE.Quaternion();
+/** Beam local +Y: god-ray cones are authored apex-at-origin extending +Y. */
+const _beamUp = new THREE.Vector3(0, 1, 0);
 
 function allBones(root: THREE.Object3D): THREE.Bone[] {
   const out: THREE.Bone[] = [];
@@ -271,26 +277,46 @@ export class RaveDancer3D {
   // above: the rainbow eye orbs ride the skull through any head turn.
   private faceSideL = new THREE.Vector3(1, 0, 0);
   // Rainbow light orbs: two eye spheres (mix/beat driven) plus one mouth
-  // sphere tracking the voice stem. World-space meshes in the prop group,
-  // re-anchored to the head bone every frame like the face billboard.
+  // Rainbow eye orbs (mix/beat driven). World-space meshes in the prop
+  // group, re-anchored to the head bone every frame like the face billboard.
   private eyeL: THREE.Mesh | null = null;
   private eyeR: THREE.Mesh | null = null;
-  private mouthOrb: THREE.Mesh | null = null;
   private eyeMat: THREE.ShaderMaterial | null = null;
-  private mouthMat: THREE.ShaderMaterial | null = null;
+  /** 3D wub-bear mouth gadget: a live-drawn canvas (lips + inner mouth that
+   * opens with the voice, vowel-shaped) on a plane rigidly head-locked —
+   * its orientation derives from the head bone each frame, so it rides the
+   * skull in 3D instead of billboarding to the camera. */
+  private mouthCanvas: HTMLCanvasElement | null = null;
+  private mouthTex: THREE.CanvasTexture | null = null;
+  private mouthPlane: THREE.Mesh | null = null;
+  private mouthBaseQ = new THREE.Quaternion();
   private eyeUniforms = {
     uTime: { value: 0 },
     uDrive: { value: 0.5 },
     uHue: { value: 0 },
     uR: { value: 1 },
   };
-  private mouthUniforms = {
-    uTime: { value: 0 },
-    uDrive: { value: 0.5 },
-    uHue: { value: 0.5 },
-    uR: { value: 1 },
-  };
   private vocSmooth = 0;
+  /** God-ray beams: additive cones rooted at the eye orbs (beat-driven)
+   * and the mouth gadget (voice-driven), aimed along the head-forward axis
+   * every frame so they stay glued through head turns. */
+  private eyeBeamL: THREE.Mesh | null = null;
+  private eyeBeamR: THREE.Mesh | null = null;
+  private mouthBeam: THREE.Mesh | null = null;
+  private beamEyeMat: THREE.ShaderMaterial | null = null;
+  private beamMouthMat: THREE.ShaderMaterial | null = null;
+  private beamEyeUniforms = {
+    uTime: { value: 0 },
+    uDrive: { value: 0.3 },
+    uHue: { value: 0.0 },
+    uLen: { value: 1 },
+  };
+  private beamMouthUniforms = {
+    uTime: { value: 0 },
+    uDrive: { value: 0.3 },
+    uHue: { value: 0.45 },
+    uLen: { value: 1 },
+  };
   private faceMat: THREE.MeshBasicMaterial | null = null;
   // Kill-switch for the face billboard (depth-layering under review):
   // creation and per-frame updates honour it; attach/setter plumbing stays
@@ -415,6 +441,103 @@ export class RaveDancer3D {
         }
       `,
     });
+  }
+
+  /** God-ray beam shader: additive cone, hot at the eye, dissolving down
+   * its length with rotating angular bands — lasers-in-mist. No skinning
+   * (plain object-space shader like the orbs). */
+  private beamMaterial(uniforms: { uTime: { value: number }; uDrive: { value: number }; uHue: { value: number }; uLen: { value: number } }): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: /* glsl */ `
+        varying vec3 vP;
+        varying float vAng;
+        void main() {
+          vP = position;
+          vAng = atan(position.x, position.z);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vP;
+        varying float vAng;
+        uniform float uTime;
+        uniform float uDrive;
+        uniform float uHue;
+        uniform float uLen;
+        vec3 hsv2rgb(vec3 c) {
+          vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+          vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+          return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+        }
+        void main() {
+          float ax = clamp(vP.y / max(uLen, 1e-4), 0.0, 1.0);
+          float fade = pow(1.0 - ax, 1.7);
+          float bands = 0.5 + 0.5 * sin(vAng * 6.0 - uTime * 4.0 + ax * 10.0);
+          float flick = 0.85 + 0.15 * sin(uTime * 23.0 + ax * 18.0);
+          float a = fade * (0.35 + 0.65 * bands) * flick * clamp(uDrive, 0.0, 1.5);
+          if (a < 0.004) discard;
+          float hue = fract(uHue + uTime * 0.06 + ax * 0.45 + bands * 0.1);
+          vec3 col = hsv2rgb(vec3(hue, 1.0, 0.65 + 0.35 * clamp(uDrive, 0.0, 1.0)));
+          gl_FragColor = vec4(col * a, a);
+        }
+      `,
+      side: THREE.DoubleSide,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+  }
+
+  /** Wub-bear stage mouth, painted live each frame: big rounded lips with a
+   * rainbow stroke, inner cavity opening with the voice, tongue + teeth,
+   * vowel-shaped (OO tall-narrow, AH/EE wide). 256px canvas, redrawn only
+   * while the dancer is on stage. */
+  private drawMouth(vowel: string, voice: number): void {
+    const cv = this.mouthCanvas;
+    if (!cv) return;
+    const g = cv.getContext("2d");
+    if (!g) return;
+    const v = (vowel || "").toUpperCase();
+    let wMul = 1;
+    let hMul = 1;
+    if (v.includes("OO") || v.includes("UU")) { wMul = 0.62; hMul = 1.25; }
+    else if (v === "O" || v.includes("OH") || v.includes("AU")) { wMul = 0.8; hMul = 1.1; }
+    else if (v.includes("EE") || v.includes("II")) { wMul = 1.3; hMul = 0.6; }
+    else if (v.includes("AH") || v.includes("AA")) { wMul = 1.2; hMul = 0.95; }
+    const cx = 128;
+    const cy = 132;
+    const open = Math.max(0, Math.min(1, voice));
+    const lipW = 104 * wMul;
+    const lipH = 62 * hMul + 44 * open;
+    g.clearRect(0, 0, 256, 256);
+    // Lips: dark cushioned ring.
+    g.fillStyle = "#5c0f22";
+    g.beginPath();
+    g.ellipse(cx, cy, lipW, lipH, 0, 0, Math.PI * 2);
+    g.fill();
+    // Rainbow lip stroke, hue cycling with the same clock as the rim.
+    g.strokeStyle = `hsl(${Math.round((this.time * 12) % 360)}, 100%, 60%)`;
+    g.lineWidth = 9;
+    g.stroke();
+    // Inner cavity: opens with the voice.
+    const cavH = Math.max(3, (10 + 92 * open) * hMul);
+    const cavW = lipW * 0.68;
+    g.fillStyle = "#0a0208";
+    g.beginPath();
+    g.ellipse(cx, cy + 6, cavW, cavH, 0, 0, Math.PI * 2);
+    g.fill();
+    if (open > 0.12) {
+      // Tongue.
+      g.fillStyle = "#e2497a";
+      g.beginPath();
+      g.ellipse(cx, cy + 6 + cavH * 0.45, cavW * 0.52, cavH * 0.42, 0, 0, Math.PI * 2);
+      g.fill();
+      // Teeth bar.
+      g.fillStyle = "#f4f1e8";
+      const teethH = Math.min(16, 5 + 22 * open);
+      g.fillRect(cx - cavW * 0.62, cy + 6 - cavH - 2, cavW * 1.24, teethH);
+    }
   }
 
   /** On-screen diagnostics (?dbg=1): stage-by-stage selectModel progress in
@@ -673,9 +796,18 @@ export class RaveDancer3D {
     this.faceMat = null;
     this.eyeL = null;
     this.eyeR = null;
-    this.mouthOrb = null;
     this.eyeMat = null;
-    this.mouthMat = null;
+    if (this.mouthTex) {
+      this.mouthTex.dispose();
+      this.mouthTex = null;
+    }
+    this.mouthCanvas = null;
+    this.mouthPlane = null;
+    this.eyeBeamL = null;
+    this.eyeBeamR = null;
+    this.mouthBeam = null;
+    this.beamEyeMat = null;
+    this.beamMouthMat = null;
     this.tailSegs = [];
     this.wingL = null;
     this.wingR = null;
@@ -1125,22 +1257,58 @@ export class RaveDancer3D {
       this.faceSideL.set(1, 0, 0).applyQuaternion(this.tmpQ);
     }
 
-    // Rainbow light orbs: eye spheres driven by the mix/beat, mouth sphere
-    // tracking the voice stem. Always on (independent of the billboard
-    // kill-switch); sized off body height so any rig wears them in scale.
+    // Rainbow light orbs (eyes) + 3D wub-bear mouth gadget. Always on
+    // (independent of the billboard kill-switch); sized off body height so
+    // any rig wears them in scale.
     if (headBone) {
       this.eyeUniforms.uR.value = 0.027 * h;
-      this.mouthUniforms.uR.value = 0.030 * h;
       this.eyeMat = this.orbMaterial(this.eyeUniforms);
-      this.mouthMat = this.orbMaterial(this.mouthUniforms);
       const eyeGeo = new THREE.SphereGeometry(0.027 * h, 24, 18);
       this.eyeL = new THREE.Mesh(eyeGeo, this.eyeMat);
       this.eyeR = new THREE.Mesh(eyeGeo, this.eyeMat);
-      this.mouthOrb = new THREE.Mesh(new THREE.SphereGeometry(0.030 * h, 24, 18), this.mouthMat);
       props.add(this.eyeL);
       props.add(this.eyeR);
-      props.add(this.mouthOrb);
-      this.dbg("orbs ok eyeL eyeR mouth");
+      // Mouth gadget: live 2D bear mouth (lips + voice-opened cavity,
+      // vowel-shaped) on a plane rigidly head-locked below. Q maps the
+      // plane frame onto the head-local face frame captured above.
+      this.mouthCanvas = document.createElement("canvas");
+      this.mouthCanvas.width = 256;
+      this.mouthCanvas.height = 256;
+      this.mouthTex = new THREE.CanvasTexture(this.mouthCanvas);
+      this.mouthTex.colorSpace = THREE.SRGBColorSpace;
+      const mouthMat = new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true, depthTest: true });
+      this.mouthPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.30 * h, 0.30 * h), mouthMat);
+      this.mouthPlane.renderOrder = 4;
+      const mBasis = new THREE.Matrix4().makeBasis(
+        this.faceSideL.clone(),
+        this.faceUpL.clone(),
+        this.faceFwdL.clone()
+      );
+      this.mouthBaseQ.setFromRotationMatrix(mBasis);
+      props.add(this.mouthPlane);
+      // God-ray cones: apex at the emitter, beam extending local +Y.
+      // Eye beams are slim lasers; the mouth beam runs wider and shorter.
+      const eyeLen = 1.0 * h;
+      const eyeBeamGeo = new THREE.ConeGeometry(0.10 * h, eyeLen, 24, 8, true);
+      eyeBeamGeo.rotateX(Math.PI);
+      eyeBeamGeo.translate(0, eyeLen / 2, 0);
+      this.beamEyeUniforms.uLen.value = eyeLen;
+      this.beamEyeMat = this.beamMaterial(this.beamEyeUniforms);
+      this.eyeBeamL = new THREE.Mesh(eyeBeamGeo, this.beamEyeMat);
+      this.eyeBeamR = new THREE.Mesh(eyeBeamGeo, this.beamEyeMat);
+      const mouthLen = 0.8 * h;
+      const mouthGeo = new THREE.ConeGeometry(0.12 * h, mouthLen, 24, 8, true);
+      mouthGeo.rotateX(Math.PI);
+      mouthGeo.translate(0, mouthLen / 2, 0);
+      this.beamMouthUniforms.uLen.value = mouthLen;
+      this.beamMouthMat = this.beamMaterial(this.beamMouthUniforms);
+      this.mouthBeam = new THREE.Mesh(mouthGeo, this.beamMouthMat);
+      for (const beam of [this.eyeBeamL, this.eyeBeamR, this.mouthBeam]) {
+        beam.frustumCulled = false;
+        beam.renderOrder = 3;
+        props.add(beam);
+      }
+      this.dbg("orbs ok eyeL eyeR + mouth gadget + beams eyeL eyeR mouth");
     }
 
     if (this.showFace && this.faceCanvas) {
@@ -1706,7 +1874,7 @@ export class RaveDancer3D {
     // kick; the mouth opens and brightens with the voice stem.
     this.vocSmooth += ((env.vocals || 0) - this.vocSmooth) * Math.min(1, step * 8);
     const headBone = this.bones.get("head");
-    if (headBone && (this.eyeL || this.mouthOrb) && this.boneWorld("head", this.tmpPos)) {
+    if (headBone && (this.eyeL || this.mouthPlane) && this.boneWorld("head", this.tmpPos)) {
       const headPos = this.tmpPos.clone();
       headBone.getWorldQuaternion(this.tmpQ);
       const fwdW = this.tmpA.copy(this.faceFwdL).applyQuaternion(this.tmpQ);
@@ -1730,15 +1898,39 @@ export class RaveDancer3D {
         this.eyeUniforms.uTime.value = this.time;
         this.eyeUniforms.uDrive.value = 0.35 + this.beatPulse;
       }
-      if (this.mouthOrb && this.mouthMat) {
+      if (this.mouthPlane && this.mouthCanvas && this.mouthTex) {
         // Lips sit just above the head joint (the joint itself is throat
-        // level); tuck the orb into the lip surface, not the neck.
-        this.mouthOrb.position.copy(headPos)
+        // level); the plane rides the lip surface, oriented by the head
+        // bone through mouthBaseQ so it stays glued in 3D through turns.
+        this.mouthPlane.position.copy(headPos)
           .addScaledVector(upW, 0.018 * h)
-          .addScaledVector(fwdW, 0.068 * h);
-        this.mouthOrb.scale.setScalar(1 + 2.0 * this.vocSmooth);
-        this.mouthUniforms.uTime.value = this.time;
-        this.mouthUniforms.uDrive.value = this.vocSmooth * 1.4;
+          .addScaledVector(fwdW, 0.070 * h);
+        this.mouthPlane.quaternion.copy(this.tmpQ).multiply(this.mouthBaseQ);
+        this.drawMouth(env.vowel ?? "", this.vocSmooth);
+        this.mouthTex.needsUpdate = true;
+      }
+      // God-rays: root each beam at its emitter orb, aim along head-forward,
+      // width-pulsed by its own audio stem (kick for eyes, voice for mouth).
+      if (this.beamEyeMat) {
+        this.beamEyeUniforms.uTime.value = this.time;
+        this.beamEyeUniforms.uDrive.value = 0.25 + this.beatPulse * 1.3;
+      }
+      if (this.beamMouthMat) {
+        this.beamMouthUniforms.uTime.value = this.time;
+        this.beamMouthUniforms.uDrive.value = 0.2 + this.vocSmooth * 1.6;
+      }
+      const aimBeam = (beam: THREE.Mesh | null, from: THREE.Vector3, widthPulse: number): void => {
+        if (!beam) return;
+        beam.position.copy(from).addScaledVector(fwdW, 0.02 * h);
+        beam.quaternion.setFromUnitVectors(_beamUp, fwdW);
+        beam.scale.set(1 + widthPulse, 1, 1 + widthPulse);
+      };
+      if (this.eyeL && this.eyeR) {
+        aimBeam(this.eyeBeamL, this.eyeL.position, 0.3 * this.beatPulse);
+        aimBeam(this.eyeBeamR, this.eyeR.position, 0.3 * this.beatPulse);
+      }
+      if (this.mouthPlane) {
+        aimBeam(this.mouthBeam, this.mouthPlane.position, 0.8 * this.vocSmooth);
       }
     }
 

@@ -2800,6 +2800,7 @@ class WubApp {
           mix: Math.max(d3Drums, d3Bass, d3Vocals, d3Other),
           bpm: this.bpm,
           section: this.lastGrooveboxMeta?.section ?? "GROOVE_A",
+          vowel: this.lastGrooveboxMeta?.vocalVowel ?? "",
         },
         elapsed / 1000
       );
