@@ -297,13 +297,6 @@ export class RaveDancer3D {
     uR: { value: 1 },
   };
   private vocSmooth = 0;
-  /** Laser-chain neon dreadlocks: skull-ringed link chains posed with the
-   * same screen-space sway physics as the tail (nested groups, per-segment
-   * phase lag, beat kick). Per-lock neon materials cycle the rainbow. */
-  private dreadRoots: THREE.Group[] = [];
-  private dreadDirs: THREE.Vector3[] = [];
-  private dreadSegs: THREE.Object3D[][] = [];
-  private dreadMats: THREE.MeshBasicMaterial[] = [];
   /** God-ray beams: additive cones rooted at the eye orbs (beat-driven)
    * and the mouth gadget (voice-driven), aimed along the head-forward axis
    * every frame so they stay glued through head turns. */
@@ -829,10 +822,6 @@ export class RaveDancer3D {
     this.beamEyeMat = null;
     this.beamMouthMat = null;
     this.tailSegs = [];
-    this.dreadRoots = [];
-    this.dreadDirs = [];
-    this.dreadSegs = [];
-    this.dreadMats = [];
     this.wingL = null;
     this.wingR = null;
     this.halo = null;
@@ -1337,48 +1326,6 @@ export class RaveDancer3D {
         props.add(beam);
       }
       this.dbg("orbs ok eyeL eyeR + mouth gadget + beams eyeL eyeR mouth");
-    }
-
-    // Laser-chain neon dreadlocks: ringed around the skull in head-local
-    // space (biased to the back so no lock starts inside the face), posed
-    // per-frame with the tail's sway recipe.
-    this.dreadRoots = [];
-    this.dreadDirs = [];
-    this.dreadSegs = [];
-    this.dreadMats = [];
-    if (headBone) {
-      const COUNT = 10;
-      const SEGS = 6;
-      for (let d = 0; d < COUNT; d++) {
-        const a = (d / COUNT) * Math.PI * 2 + 0.31 * (d % 2);
-        const dir = new THREE.Vector3()
-          .addScaledVector(this.faceSideL, Math.sin(a) * 0.95)
-          .addScaledVector(this.faceUpL, 0.42)
-          .addScaledVector(this.faceFwdL, -(0.35 + 0.65 * Math.max(0, Math.cos(a))));
-        dir.normalize();
-        this.dreadDirs.push(dir);
-        const root = new THREE.Group();
-        root.name = `dreadRoot${d}`;
-        props.add(root);
-        this.dreadRoots.push(root);
-        const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-        this.dreadMats.push(mat);
-        const chain: THREE.Object3D[] = [];
-        let parent: THREE.Object3D = root;
-        for (let i = 0; i < SEGS; i++) {
-          const seg = new THREE.Group();
-          const link = new THREE.Mesh(new THREE.OctahedronGeometry(0.022 * h * (1 - i * 0.05), 0), mat);
-          link.rotation.y = (i % 2) * Math.PI * 0.5;
-          link.position.y = -0.075 * h * 0.5;
-          seg.add(link);
-          seg.position.y = i === 0 ? 0 : -0.075 * h;
-          parent.add(seg);
-          parent = seg;
-          chain.push(seg);
-        }
-        this.dreadSegs.push(chain);
-      }
-      this.dbg("dreads ok x10");
     }
 
     if (this.showFace && this.faceCanvas) {
@@ -2021,29 +1968,6 @@ export class RaveDancer3D {
       }
       if (this.mouthGroup && this.mouthGroup.visible) {
         aimBeam(this.mouthBeam, this.mouthGroup.position, 0.8 * this.vocSmooth);
-      }
-      // Dreadlocks: roots glued to the skull ring, links swinging with the
-      // tail recipe (screen-space orientation + per-segment phase lag), neon
-      // hue cycling per lock, kicked by the beat.
-      if (headBone && this.dreadRoots.length && this.boneWorld("head", this.tmpPos)) {
-        const skull = this.tmpPos;
-        headBone.getWorldQuaternion(this.tmpQ);
-        for (let d = 0; d < this.dreadRoots.length; d++) {
-          const root = this.dreadRoots[d];
-          const dirW = this.dreadDirs[d].clone().applyQuaternion(this.tmpQ);
-          root.position.copy(skull).addScaledVector(dirW, 0.09 * h);
-          if (this.camera) root.quaternion.copy(this.camera.quaternion);
-          this.dreadMats[d].color.setHSL((d * 0.13 + this.time * 0.05) % 1, 1, 0.55);
-          const chain = this.dreadSegs[d];
-          const last = Math.max(1, chain.length - 1);
-          const ph = d * 0.63;
-          const swayD = Math.sin(this.time * 2.6 + ph) * 0.30 + this.beatPulse * 0.5;
-          for (let i = 0; i < chain.length; i++) {
-            const seg = chain[i];
-            seg.rotation.x = 0.10 + Math.sin(this.time * 2.6 - i * 0.85 + ph) * 0.12;
-            seg.rotation.z = 0.15 * (0.25 + (0.75 * i) / last) + swayD * (0.25 + (0.35 * i) / last);
-          }
-        }
       }
     }
 
