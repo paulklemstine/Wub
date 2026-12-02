@@ -17,6 +17,15 @@
       "credit": "Stylized Low Poly Character by Brett Post, CC-BY 4.0",
       "rig": "mixamo",
       "dance": "retarget:samba"
+    },
+    {
+      "id": "fbsomega_hiphop",
+      "label": "HIP HOP",
+      "file": "models/dancers/fbsomega_hiphop.glb",
+      "license": "CC-BY 3.0 by fbsomega",
+      "credit": "Hip Hop Dancing by fbsomega, CC-BY 3.0 (poly.pizza/m/Z7EoAIPzBz)",
+      "rig": "mixamo",
+      "dance": "retarget:samba"
     }
   ],
   "clips": [

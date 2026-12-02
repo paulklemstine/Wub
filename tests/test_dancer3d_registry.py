@@ -33,8 +33,10 @@ def test_every_model_is_rigged():
         assert path.exists(), f"missing {path}"
         js = parse_glb(path)
         assert js.get("skins"), f"{m['id']} has no skeleton"
-        joints = js["skins"][0].get("joints", [])
-        assert len(joints) >= 15, f"{m['id']} rig too small: {len(joints)}"
+        # Segmented models (one mesh per outfit part) share a single
+        # skeleton across skins; skins[0] alone may be a 1-joint segment.
+        joints = max(len(s.get("joints", [])) for s in js["skins"])
+        assert joints >= 15, f"{m['id']} rig too small: {joints}"
         assert m["license"], f"{m['id']} missing license"
 
 

@@ -12,6 +12,8 @@
 // Models (all open-licensed, see registry.json):
 //   mannequin ........................... CC-BY 3.0 by J-Toastie (male base)
 //   clover .............................. CC-BY 4.0 by Brett Post (girl)
+//   fbsomega_hiphop ..................... CC-BY 3.0 by fbsomega (woman, 19/19
+//   mixamo, T-pose, baked hip-hop clip; 17 segmented meshes share 1 skeleton)
 //   rocketbox_female .................... delisted per user (GLB kept on disk;
 //   MeshoptDecoder wired for future compressed models)
 //   mannequin_woman ..................... delisted: arms/legs hold funny (GLB kept on disk)
