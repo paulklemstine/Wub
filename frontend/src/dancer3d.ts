@@ -362,10 +362,6 @@ export class RaveDancer3D {
       this.renderer = null;
       return false;
     }
-    } catch {
-      this.renderer = null;
-      return false;
-    }
     this.renderer.setClearColor(0x000000, 0);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, 1, 0.05, 60);
