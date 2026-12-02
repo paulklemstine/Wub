@@ -17,6 +17,33 @@
       "credit": "Stylized Low Poly Character by Brett Post, CC-BY 4.0",
       "rig": "mixamo",
       "dance": "retarget:samba"
+    },
+    {
+      "id": "rocketbox_female",
+      "label": "ROCKETBOX FEMALE",
+      "file": "models/dancers/rocketbox_female_adult03.glb",
+      "license": "MIT by Microsoft (Rocketbox)",
+      "credit": "Female Adult 03 by Microsoft Rocketbox, MIT",
+      "rig": "biped",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "kaykit_female_rogue",
+      "label": "ROGUE",
+      "file": "models/dancers/kaykit_female_rogue.glb",
+      "license": "CC0 1.0 by KayKit",
+      "credit": "Rogue from Adventurers Character Pack by Kay Lousberg (KayKit), CC0 1.0",
+      "rig": "humanoid",
+      "dance": "retarget:samba"
+    },
+    {
+      "id": "kaykit_female_mage",
+      "label": "MAGE",
+      "file": "models/dancers/kaykit_female_mage.glb",
+      "license": "CC0 1.0 by KayKit",
+      "credit": "Mage from Adventurers Character Pack by Kay Lousberg (KayKit), CC0 1.0",
+      "rig": "humanoid",
+      "dance": "retarget:samba"
     }
   ],
   "clips": [

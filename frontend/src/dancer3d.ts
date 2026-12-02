@@ -12,12 +12,16 @@
 // Models (all open-licensed, see registry.json):
 //   mannequin ........................... CC-BY 3.0 by J-Toastie (male base)
 //   clover .............................. CC-BY 4.0 by Brett Post (girl)
+//   rocketbox_female .................. MIT by Microsoft (Rocketbox, woman)
 //   mannequin_woman ..................... delisted: arms/legs hold funny (GLB kept on disk)
 //   michelle ............................ delisted: red-freeze on select, cause unknown (GLB kept on disk)
 //   ponytail / bgirl .................... delisted (didn't read well on stage;
 //   GLBs kept on disk)
 //   tanktop / reddress / casual / street / greendress ... CC0 by Quaternius
 //   (delisted: A-pose rigs never retargeted cleanly; GLBs kept on disk)
+//   kaykit_female_rogue / kaykit_female_mage ... CC0 1.0 by KayKit
+//   (Adventurers Character Pack; T-pose Blender rig, 41 joints, 16/19 slots —
+//   no neck/shoulder bones; calibrateRestPose aligns the arm chains)
 //   dance source ........................ Mixamo (Adobe), in-app use
 // If WebGL or a model fails, the caller falls back to the 2D RaveDancer.
 // -----------------------------------------------------------------------------
@@ -122,7 +126,7 @@ const TAIL_STYLES: TailStyleDef[] = [
 ];
 
 const normBone = (s: string): string =>
-  s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(mixamorig|characterarmature|humanarmature|armature)/, "");
+  s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(mixamorig|characterarmature|humanarmature|armature|biped|bip\d*)/, "").replace(/^([lr])(upperarm|forearm|lowerarm|arm|hand|finger|thigh|calf|shin|leg|foot|toe|clavicle|shoulder)/, (_m: string, sd: string, rest: string) => (sd === "l" ? "left" : "right") + rest);
 
 // Canonical slots we need from any humanoid rig.
 const SLOTS = [
@@ -148,10 +152,10 @@ function matchSlot(bones: THREE.Bone[], slot: string): THREE.Bone | null {
     if (side === "r" && !n.includes("right") && !n.endsWith("r")) continue;
     let score = -1;
     if (core === "hips" && (n.includes("hip") || n.includes("pelvis"))) score = 10;
-    else if (core === "spine" && (n === "spine" || n === "spine1" || n === "abdomen")) score = 10;
-    else if (core === "chest" && (n === "chest" || n === "torso" || n === "upperchest" || n === "spine2")) score = 9;
+    else if (core === "spine" && (n.endsWith("spine") || n.endsWith("spine1") || n === "abdomen")) score = n === "spine" ? 11 : 10;
+    else if (core === "chest" && (n.endsWith("chest") || n.endsWith("torso") || n.endsWith("upperchest") || n.endsWith("spine2"))) score = 9;
     else if (core === "neck" && n.includes("neck")) score = 10;
-    else if (core === "head" && n === "head") score = 10;
+    else if (core === "head" && n.endsWith("head")) score = 10;
     else if (core === "shoulder" && (n.includes("shoulder") || n.includes("clavicle"))) score = 9;
     else if (core === "upperarm" && (n.includes("upperarm") || ((n === "arm" || n.endsWith("arm")) && !n.includes("fore")))) score = 10;
     else if (core === "lowerarm" && (n.includes("lowerarm") || n.includes("forearm") || n.includes("elbow"))) score = 10;
