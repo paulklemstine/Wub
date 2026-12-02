@@ -267,6 +267,30 @@ export class RaveDancer3D {
   // no matter how the head turns (verified: toes point +Z at bind).
   private faceFwdL = new THREE.Vector3(0, 0, 1);
   private faceUpL = new THREE.Vector3(0, 1, 0);
+  // Head-local +X (the model's own left side), captured with the frame
+  // above: the rainbow eye orbs ride the skull through any head turn.
+  private faceSideL = new THREE.Vector3(1, 0, 0);
+  // Rainbow light orbs: two eye spheres (mix/beat driven) plus one mouth
+  // sphere tracking the voice stem. World-space meshes in the prop group,
+  // re-anchored to the head bone every frame like the face billboard.
+  private eyeL: THREE.Mesh | null = null;
+  private eyeR: THREE.Mesh | null = null;
+  private mouthOrb: THREE.Mesh | null = null;
+  private eyeMat: THREE.ShaderMaterial | null = null;
+  private mouthMat: THREE.ShaderMaterial | null = null;
+  private eyeUniforms = {
+    uTime: { value: 0 },
+    uDrive: { value: 0.5 },
+    uHue: { value: 0 },
+    uR: { value: 1 },
+  };
+  private mouthUniforms = {
+    uTime: { value: 0 },
+    uDrive: { value: 0.5 },
+    uHue: { value: 0.5 },
+    uR: { value: 1 },
+  };
+  private vocSmooth = 0;
   private faceMat: THREE.MeshBasicMaterial | null = null;
   // Kill-switch for the face billboard (depth-layering under review):
   // creation and per-frame updates honour it; attach/setter plumbing stays
@@ -288,6 +312,110 @@ export class RaveDancer3D {
   private bindPose = new Map<string, { p: THREE.Vector3; q: THREE.Quaternion }>();
   private bones = new Map<string, THREE.Bone>();
   private dbgOverlay: HTMLElement | null = null;
+
+  /** Lazily built shared hull shader. BackSide inflated shells expose their
+   * far interior to the camera; the fresnel gate keeps only the grazing
+   * silhouette band, so clothing-crease ridges and part seams stay
+   * invisible while the outline lives as an audio-reactive rainbow. */
+  private hullMaterial(): THREE.ShaderMaterial {
+    if (this.hullMat) return this.hullMat;
+    const m = new THREE.ShaderMaterial({
+      uniforms: this.hullUniforms,
+      vertexShader: /* glsl */ `
+        #include <skinning_pars_vertex>
+        varying vec3 vN;
+        varying vec3 vV;
+        varying float vH;
+        uniform float uHeight;
+        void main() {
+          #include <beginnormal_vertex>
+          #include <skinbase_vertex>
+          #include <skinnormal_vertex>
+          #include <begin_vertex>
+          #include <skinning_vertex>
+          vec4 wp = modelMatrix * vec4(transformed, 1.0);
+          vN = normalize(mat3(modelMatrix) * objectNormal);
+          vV = cameraPosition - wp.xyz;
+          vH = clamp(transformed.y / max(uHeight, 1e-3), 0.0, 1.0);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vN;
+        varying vec3 vV;
+        varying float vH;
+        uniform float uTime;
+        uniform float uEnergy;
+        uniform float uBeat;
+        uniform float uHue;
+        vec3 hsv2rgb(vec3 c) {
+          vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+          vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+          return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+        }
+        void main() {
+          float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+          float gate = smoothstep(0.03, 0.45, fr);
+          if (gate < 0.004) discard;
+          float bands = 0.06 * sin(vH * 26.0 - uTime * 2.8 + uEnergy * 5.0);
+          float hue = fract(uHue + uTime * 0.035 + vH * 0.5 + bands);
+          float val = 0.45 + 0.55 * clamp(uBeat * 1.2 + uEnergy * 0.35, 0.0, 1.0);
+          vec3 col = hsv2rgb(vec3(hue, 1.0, val));
+          gl_FragColor = vec4(col * gate, gate);
+        }
+      `,
+      side: THREE.BackSide,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    // The selectModel failure path disposes group materials; never free
+    // the shared shader there (it outlives any single model).
+    m.userData.sharedHull = true;
+    this.hullMat = m;
+    return m;
+  }
+
+  /** Rainbow light-orb shader: psychedelic bands cycling over the sphere,
+   * brightness pumped by one audio drive value. Spheres need no skinning,
+   * so this is a plain object-space shader (no chunk imports). */
+  private orbMaterial(uniforms: { uTime: { value: number }; uDrive: { value: number }; uHue: { value: number }; uR: { value: number } }): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: /* glsl */ `
+        varying vec3 vP;
+        varying vec3 vNv;
+        void main() {
+          vP = position;
+          vNv = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vP;
+        varying vec3 vNv;
+        uniform float uTime;
+        uniform float uDrive;
+        uniform float uHue;
+        uniform float uR;
+        vec3 hsv2rgb(vec3 c) {
+          vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+          vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+          return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+        }
+        void main() {
+          vec3 q = vP / max(uR, 1e-6);
+          float swirl = 0.5 + 0.5 * sin(q.y * 7.0 + uTime * 3.2 + sin(atan(q.z, q.x) * 3.0 + uTime * 2.1) * 1.6);
+          float hue = fract(uHue + uTime * 0.11 + swirl * 0.3);
+          float val = (0.55 + 0.75 * clamp(uDrive, 0.0, 1.5)) * (0.72 + 0.5 * swirl);
+          vec3 col = hsv2rgb(vec3(hue, 1.0, val));
+          float rim = pow(1.0 - abs(normalize(vNv).z), 1.5);
+          col += rim * 0.35 * vec3(0.7, 0.9, 1.0);
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+  }
 
   /** On-screen diagnostics (?dbg=1): stage-by-stage selectModel progress in
    * a fixed DOM overlay, so a frozen/red canvas still leaves evidence. */
@@ -339,7 +467,17 @@ export class RaveDancer3D {
   private wingL: THREE.Object3D | null = null;
   private wingR: THREE.Object3D | null = null;
   private halo: THREE.Mesh | null = null;
-  private rimColor = new THREE.Color("#ff4a18");
+  /** Shared neon-rim shader uniforms: fresnel-gated silhouette (interior
+   * crease ridges never draw) with an audio-reactive rainbow ramp. One
+   * material serves every hull, so a frame costs a single uniform update. */
+  private hullMat: THREE.ShaderMaterial | null = null;
+  private hullUniforms = {
+    uTime: { value: 0 },
+    uEnergy: { value: 0.5 },
+    uBeat: { value: 0 },
+    uHue: { value: 0 },
+    uHeight: { value: 2 },
+  };
   // Kill-switch for the hair (removed for now): build + sim honour it,
   // all verlet code stays intact so restoring is a one-line flip.
   private showHair = false;
@@ -359,6 +497,7 @@ export class RaveDancer3D {
   private tmpQ = new THREE.Quaternion();
   private tmpA = new THREE.Vector3();
   private tmpB = new THREE.Vector3();
+  private tmpC = new THREE.Vector3();
 
   public attach(canvas: HTMLCanvasElement | null): boolean {
     this.canvas = canvas;
@@ -532,6 +671,11 @@ export class RaveDancer3D {
     this.facePlane = null;
     this.faceTexture = null;
     this.faceMat = null;
+    this.eyeL = null;
+    this.eyeR = null;
+    this.mouthOrb = null;
+    this.eyeMat = null;
+    this.mouthMat = null;
     this.tailSegs = [];
     this.wingL = null;
     this.wingR = null;
@@ -586,8 +730,8 @@ export class RaveDancer3D {
       this.scene.add(group);
       addedGroup = group;
 
-      // Black occluding body + neon inverted-hull outlines.
-      this.rimColor.set(this.variant === "angel" ? "#9fe9ff" : "#ff4a18");
+      // Black occluding body + neon inverted-hull outlines (one shared
+      // audio-reactive rainbow shader for every hull).
       const meshes: THREE.SkinnedMesh[] = [];
       group.traverse((o: THREE.Object3D) => {
         if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh);
@@ -643,10 +787,7 @@ export class RaveDancer3D {
           const hullGeos = (group.userData.hullGeos as THREE.BufferGeometry[] | undefined) || [];
           group.userData.hullGeos = hullGeos;
           hullGeos.push(hullGeo);
-          const hull = new THREE.SkinnedMesh(hullGeo, new THREE.MeshBasicMaterial({
-            color: this.rimColor.clone(),
-            side: THREE.BackSide,
-          }));
+          const hull = new THREE.SkinnedMesh(hullGeo, this.hullMaterial());
           hull.skeleton = mesh.skeleton;
           hull.bindMode = mesh.bindMode;
           hull.bindMatrix.copy(mesh.bindMatrix);
@@ -717,8 +858,14 @@ export class RaveDancer3D {
             const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
             if (g && typeof g.dispose === "function") g.dispose();
             const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-            if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-            else if (mat && typeof mat.dispose === "function") mat.dispose();
+            // Never free the shared rainbow-rim shader: it outlives any
+            // single model and is reused on the next successful select.
+            const kill = (m: THREE.Material): void => {
+              if (m.userData.sharedHull || typeof m.dispose !== "function") return;
+              m.dispose();
+            };
+            if (Array.isArray(mat)) mat.forEach(kill);
+            else if (mat) kill(mat);
           });
           if (this.model === addedGroup) this.model = null;
         }
@@ -975,6 +1122,25 @@ export class RaveDancer3D {
       headBone.getWorldQuaternion(this.tmpQ).invert();
       this.faceFwdL.set(0, 0, 1).applyQuaternion(this.tmpQ);
       this.faceUpL.set(0, 1, 0).applyQuaternion(this.tmpQ);
+      this.faceSideL.set(1, 0, 0).applyQuaternion(this.tmpQ);
+    }
+
+    // Rainbow light orbs: eye spheres driven by the mix/beat, mouth sphere
+    // tracking the voice stem. Always on (independent of the billboard
+    // kill-switch); sized off body height so any rig wears them in scale.
+    if (headBone) {
+      this.eyeUniforms.uR.value = 0.027 * h;
+      this.mouthUniforms.uR.value = 0.030 * h;
+      this.eyeMat = this.orbMaterial(this.eyeUniforms);
+      this.mouthMat = this.orbMaterial(this.mouthUniforms);
+      const eyeGeo = new THREE.SphereGeometry(0.027 * h, 24, 18);
+      this.eyeL = new THREE.Mesh(eyeGeo, this.eyeMat);
+      this.eyeR = new THREE.Mesh(eyeGeo, this.eyeMat);
+      this.mouthOrb = new THREE.Mesh(new THREE.SphereGeometry(0.030 * h, 24, 18), this.mouthMat);
+      props.add(this.eyeL);
+      props.add(this.eyeR);
+      props.add(this.mouthOrb);
+      this.dbg("orbs ok eyeL eyeR mouth");
     }
 
     if (this.showFace && this.faceCanvas) {
@@ -1453,6 +1619,15 @@ export class RaveDancer3D {
     this.beatPulse = Math.max(0, this.beatPulse - step * 4.2);
     const glowTarget = 0.25 + 0.75 * env.mix;
     this.glow += (glowTarget - this.glow) * Math.min(1, step * 6);
+    // Drive the shared rainbow-rim shader: hue base per variant, cycling
+    // rainbow over time and body height, brightness pumped by the kick.
+    if (this.hullMat) {
+      this.hullUniforms.uTime.value = this.time;
+      this.hullUniforms.uEnergy.value = this.glow;
+      this.hullUniforms.uBeat.value = this.beatPulse;
+      this.hullUniforms.uHue.value = this.variant === "angel" ? 0.52 : 0.0;
+      this.hullUniforms.uHeight.value = Math.max(0.5, this.modelHeight);
+    }
 
     // Breast jiggle: each kick pumps an underdamped vertical spring on the
     // chest bone so the bust bounces a beat behind the body.
@@ -1523,6 +1698,47 @@ export class RaveDancer3D {
         const a = Math.max(0, Math.min(1, (facing - 0.02) / 0.12));
         this.faceMat.opacity = a;
         this.facePlane.visible = a > 0.01;
+      }
+    }
+
+    // Rainbow light orbs: glued to the skull through any head turn via the
+    // head-local frame, pushed just off the face surface. Eyes ride the
+    // kick; the mouth opens and brightens with the voice stem.
+    this.vocSmooth += ((env.vocals || 0) - this.vocSmooth) * Math.min(1, step * 8);
+    const headBone = this.bones.get("head");
+    if (headBone && (this.eyeL || this.mouthOrb) && this.boneWorld("head", this.tmpPos)) {
+      const headPos = this.tmpPos.clone();
+      headBone.getWorldQuaternion(this.tmpQ);
+      const fwdW = this.tmpA.copy(this.faceFwdL).applyQuaternion(this.tmpQ);
+      const upW = this.tmpB.copy(this.faceUpL).applyQuaternion(this.tmpQ);
+      const sideW = this.tmpC.copy(this.faceSideL).applyQuaternion(this.tmpQ);
+      if (this.eyeL && this.eyeR && this.eyeMat) {
+        const eS = 1 + 0.30 * this.beatPulse;
+        // Face-surface fit (hiphop bind scan: eye-band surface z≈+0.40 at
+        // head+0.35, half-width ≈0.45): centers ride just off the skin with
+        // the back hemisphere embedded so nothing floats or sinks.
+        this.eyeL.position.copy(headPos)
+          .addScaledVector(upW, 0.062 * h)
+          .addScaledVector(sideW, 0.055 * h)
+          .addScaledVector(fwdW, 0.085 * h);
+        this.eyeR.position.copy(headPos)
+          .addScaledVector(upW, 0.062 * h)
+          .addScaledVector(sideW, -0.055 * h)
+          .addScaledVector(fwdW, 0.085 * h);
+        this.eyeL.scale.setScalar(eS);
+        this.eyeR.scale.setScalar(eS);
+        this.eyeUniforms.uTime.value = this.time;
+        this.eyeUniforms.uDrive.value = 0.35 + this.beatPulse;
+      }
+      if (this.mouthOrb && this.mouthMat) {
+        // Lips sit just above the head joint (the joint itself is throat
+        // level); tuck the orb into the lip surface, not the neck.
+        this.mouthOrb.position.copy(headPos)
+          .addScaledVector(upW, 0.018 * h)
+          .addScaledVector(fwdW, 0.068 * h);
+        this.mouthOrb.scale.setScalar(1 + 2.0 * this.vocSmooth);
+        this.mouthUniforms.uTime.value = this.time;
+        this.mouthUniforms.uDrive.value = this.vocSmooth * 1.4;
       }
     }
 
