@@ -26,6 +26,15 @@
       "credit": "EMA by THEUNSEENVULGA (CC0 1.0)",
       "rig": "mixamo",
       "dance": "retarget:samba"
+    },
+    {
+      "id": "michelle",
+      "label": "MICHELLE",
+      "file": "models/dancers/michelle.glb",
+      "license": "Mixamo (Adobe), in-app use",
+      "credit": "Michelle by Adobe Mixamo",
+      "rig": "mixamo",
+      "dance": "retarget:samba"
     }
   ],
   "clips": [

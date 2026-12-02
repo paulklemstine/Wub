@@ -91,6 +91,7 @@ const FALLBACK_MODELS: Dancer3DModelDef[] = [
   { id: "mannequin", label: "MANNEQUIN", file: "models/dancers/mannequin.glb", license: "CC-BY 3.0 by J-Toastie", credit: "Animated Character Base by J-Toastie, CC-BY 3.0", rig: "mixamo" },
   { id: "clover", label: "CLOVER", file: "models/dancers/clover.glb", license: "CC-BY 4.0 by Brett Post", credit: "Stylized Low Poly Character by Brett Post, CC-BY 4.0", rig: "mixamo" },
   { id: "ema", label: "EMA", file: "models/dancers/ema.glb", license: "CC0 1.0 by THEUNSEENVULGA", credit: "EMA by THEUNSEENVULGA (CC0 1.0)", rig: "mixamo" },
+  { id: "michelle", label: "MICHELLE", file: "models/dancers/michelle.glb", license: "Mixamo (Adobe), in-app use", credit: "Michelle by Adobe Mixamo", rig: "mixamo" },
 ];
 
 // Library of real Mixamo dances, played through relative-motion
