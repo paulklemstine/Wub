@@ -514,16 +514,21 @@ export class RaveDancer3D {
     const lipW = 104 * wMul;
     const lipH = 62 * hMul + 44 * open;
     g.clearRect(0, 0, 256, 256);
-    // Lips: dark cushioned ring with the rim's own rainbow for a stroke.
-    g.fillStyle = "#5c0f22";
+    // Lips: filled in the silhouette rim's own rainbow hue so the mouth
+    // reads as cut from the same light as the outline.
+    const hueDeg = Math.round(((rimHue % 1) + 1) % 1 * 360);
+    const lipGrad = g.createLinearGradient(cx, cy - lipH, cx, cy + lipH);
+    lipGrad.addColorStop(0.0, `hsl(${hueDeg}, 100%, 72%)`);
+    lipGrad.addColorStop(0.45, `hsl(${hueDeg}, 100%, 55%)`);
+    lipGrad.addColorStop(1.0, `hsl(${hueDeg}, 95%, 32%)`);
+    g.fillStyle = lipGrad;
     g.beginPath();
     g.ellipse(cx, cy, lipW, lipH, 0, 0, Math.PI * 2);
     g.fill();
-    const hueDeg = Math.round(((rimHue % 1) + 1) % 1 * 360);
-    g.strokeStyle = `hsl(${hueDeg}, 100%, 60%)`;
-    g.lineWidth = 9;
+    g.strokeStyle = `hsl(${hueDeg}, 100%, 82%)`;
+    g.lineWidth = 8;
     g.shadowColor = `hsl(${hueDeg}, 100%, 60%)`;
-    g.shadowBlur = 18;
+    g.shadowBlur = 22;
     g.stroke();
     g.shadowBlur = 0;
     // Inner cavity: opens with the voice.
@@ -1285,7 +1290,7 @@ export class RaveDancer3D {
       this.mouthTex = new THREE.CanvasTexture(this.mouthCanvas);
       this.mouthTex.colorSpace = THREE.SRGBColorSpace;
       const mouthMat = new THREE.MeshBasicMaterial({ map: this.mouthTex, transparent: true, depthTest: true });
-      this.mouthPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.30 * h, 0.30 * h), mouthMat);
+      this.mouthPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.15 * h, 0.15 * h), mouthMat);
       this.mouthPlane.renderOrder = 4;
       this.mouthGroup = new THREE.Group();
       this.mouthGroup.add(this.mouthPlane);
