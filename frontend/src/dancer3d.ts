@@ -297,6 +297,15 @@ export class RaveDancer3D {
     uR: { value: 1 },
   };
   private vocSmooth = 0;
+  /** Skin-tight neon bikini (hull-shader bands at chest + hips) with
+   * eye-orb nipple covers, plus eye-orb palm lights. Bands ride their bones'
+   * orientation; orbs sit on the skin surface. All propGroup children. */
+  private bikiniTop: THREE.Mesh | null = null;
+  private bikiniBottom: THREE.Mesh | null = null;
+  private nippleL: THREE.Mesh | null = null;
+  private nippleR: THREE.Mesh | null = null;
+  private palmL: THREE.Mesh | null = null;
+  private palmR: THREE.Mesh | null = null;
   /** God-ray beams: additive cones rooted at the eye orbs (beat-driven)
    * and the mouth gadget (voice-driven), aimed along the head-forward axis
    * every frame so they stay glued through head turns. */
@@ -809,6 +818,12 @@ export class RaveDancer3D {
     this.eyeL = null;
     this.eyeR = null;
     this.eyeMat = null;
+    this.bikiniTop = null;
+    this.bikiniBottom = null;
+    this.nippleL = null;
+    this.nippleR = null;
+    this.palmL = null;
+    this.palmR = null;
     if (this.mouthTex) {
       this.mouthTex.dispose();
       this.mouthTex = null;
@@ -1303,6 +1318,29 @@ export class RaveDancer3D {
       );
       this.mouthBaseQ.setFromRotationMatrix(mBasis);
       props.add(this.mouthGroup);
+      // Skin-tight neon bikini: hull-shader bands (same light as the
+      // silhouette) riding the chest and hips bones, plus eye-orb nipple
+      // covers and palm lights sharing the eye material.
+      const rimMat = this.hullMaterial();
+      const topBand = new THREE.TorusGeometry(0.13 * h, 0.016 * h, 10, 40);
+      topBand.rotateX(Math.PI / 2);
+      this.bikiniTop = new THREE.Mesh(topBand, rimMat);
+      const botBand = new THREE.TorusGeometry(0.12 * h, 0.016 * h, 10, 40);
+      botBand.rotateX(Math.PI / 2);
+      this.bikiniBottom = new THREE.Mesh(botBand, rimMat);
+      props.add(this.bikiniTop);
+      props.add(this.bikiniBottom);
+      const orbGeo = new THREE.SphereGeometry(0.020 * h, 16, 12);
+      const palmGeo = new THREE.SphereGeometry(0.018 * h, 16, 12);
+      this.nippleL = new THREE.Mesh(orbGeo, this.eyeMat);
+      this.nippleR = new THREE.Mesh(orbGeo, this.eyeMat);
+      this.palmL = new THREE.Mesh(palmGeo, this.eyeMat);
+      this.palmR = new THREE.Mesh(palmGeo, this.eyeMat);
+      props.add(this.nippleL);
+      props.add(this.nippleR);
+      props.add(this.palmL);
+      props.add(this.palmR);
+      this.dbg("bikini + nipple/palm lights ok");
       // God-ray cones: apex at the emitter, beam extending local +Y.
       // Eye beams are slim lasers; the mouth beam runs wider and shorter.
       const eyeLen = 1.0 * h;
@@ -1968,6 +2006,79 @@ export class RaveDancer3D {
       }
       if (this.mouthGroup && this.mouthGroup.visible) {
         aimBeam(this.mouthBeam, this.mouthGroup.position, 0.8 * this.vocSmooth);
+      }
+
+      // Skin-tight neon bikini + nipple/palm lights. Bands ride the chest
+      // and hips quats and fit the live shoulder/hip spread; orbs sit on the
+      // skin using a torso anatomical frame (spine up, shoulder-line side)
+      // so head turns never drag them. Runs every frame: widths track the
+      // dancing body, orbs pulse with the kick.
+      {
+        const chestB = this.bones.get("chest");
+        const hipsB = this.bones.get("hips");
+        if (chestB && hipsB && (this.bikiniTop || this.nippleL)) {
+          const chestP = chestB.getWorldPosition(new THREE.Vector3());
+          const chestQ = chestB.getWorldQuaternion(new THREE.Quaternion());
+          const hipsP = hipsB.getWorldPosition(new THREE.Vector3());
+          const hipsQ = hipsB.getWorldQuaternion(new THREE.Quaternion());
+          const shL = this.bones.get("shoulderL");
+          const shR = this.bones.get("shoulderR");
+          const luL = this.bones.get("upperlegL");
+          const luR = this.bones.get("upperlegR");
+          let halfTop = 0.05 * h;
+          let halfBot = 0.05 * h;
+          if (shL && shR) {
+            halfTop = Math.max(0.03 * h, shL.getWorldPosition(new THREE.Vector3()).distanceTo(shR.getWorldPosition(new THREE.Vector3())) / 2);
+          }
+          if (luL && luR) {
+            halfBot = Math.max(0.03 * h, luL.getWorldPosition(new THREE.Vector3()).distanceTo(luR.getWorldPosition(new THREE.Vector3())) / 2);
+          }
+          const neckB = this.bones.get("neck");
+          const upT = neckB
+            ? neckB.getWorldPosition(new THREE.Vector3()).sub(hipsP).normalize()
+            : new THREE.Vector3(0, 1, 0);
+          const sideT = shL && shR
+            ? shL.getWorldPosition(new THREE.Vector3()).sub(shR.getWorldPosition(new THREE.Vector3())).normalize()
+            : new THREE.Vector3(1, 0, 0);
+          const fwdT = new THREE.Vector3().crossVectors(sideT, upT).normalize();
+          if (this.bikiniTop) {
+            this.bikiniTop.position.copy(chestP);
+            this.bikiniTop.quaternion.copy(chestQ);
+            const s = Math.max(0.5, Math.min(2, (halfTop * 1.15 + 0.008 * h) / (0.13 * h)));
+            this.bikiniTop.scale.set(s, 1, s);
+          }
+          if (this.bikiniBottom) {
+            this.bikiniBottom.position.copy(hipsP).addScaledVector(upT, 0.01 * h);
+            this.bikiniBottom.quaternion.copy(hipsQ);
+            const s = Math.max(0.5, Math.min(2, (halfBot * 1.15 + 0.008 * h) / (0.12 * h)));
+            this.bikiniBottom.scale.set(s, 1, s);
+          }
+          const eyePulse = 1 + 0.3 * this.beatPulse;
+          if (this.nippleL) {
+            this.nippleL.position.copy(chestP)
+              .addScaledVector(upT, 0.02 * h)
+              .addScaledVector(sideT, halfTop * 0.45)
+              .addScaledVector(fwdT, halfTop * 0.6 + 0.005 * h);
+            this.nippleL.scale.setScalar(eyePulse);
+          }
+          if (this.nippleR) {
+            this.nippleR.position.copy(chestP)
+              .addScaledVector(upT, 0.02 * h)
+              .addScaledVector(sideT, -halfTop * 0.45)
+              .addScaledVector(fwdT, halfTop * 0.6 + 0.005 * h);
+            this.nippleR.scale.setScalar(eyePulse);
+          }
+          const handL = this.bones.get("handL");
+          const handR = this.bones.get("handR");
+          if (handL && this.palmL) {
+            this.palmL.position.copy(handL.getWorldPosition(new THREE.Vector3())).addScaledVector(fwdT, 0.012 * h);
+            this.palmL.scale.setScalar(1 + 0.2 * this.beatPulse);
+          }
+          if (handR && this.palmR) {
+            this.palmR.position.copy(handR.getWorldPosition(new THREE.Vector3())).addScaledVector(fwdT, 0.012 * h);
+            this.palmR.scale.setScalar(1 + 0.2 * this.beatPulse);
+          }
+        }
       }
     }
 
