@@ -1427,14 +1427,29 @@ class WubApp {
     // 3D dancer model dropdown. The dancer is always on once a model loads.
     const dancer3DSel = document.getElementById("sel-3d-model") as HTMLSelectElement | null;
     const applyDancer3DModel = (id: string) => {
-      try {
-        window.localStorage.setItem("wub.dancer3d.model", id);
-      } catch {
-        // Storage unavailable.
-      }
       if (dancer3DSel) dancer3DSel.title = id;
       void this.raveDancer3D?.selectModel(id).then((ok) => {
-        if (!ok) console.warn("3D dancer model failed:", id);
+        if (!ok) {
+          console.warn("3D dancer model failed:", id);
+          // Don't pin a broken model as the boot default, or every reload
+          // replays the failure. Revert the dropdown to the live model.
+          try {
+            if (this.raveDancer3D && dancer3DSel) {
+              if ((window.localStorage.getItem("wub.dancer3d.model") || "") === id) {
+                window.localStorage.removeItem("wub.dancer3d.model");
+              }
+              dancer3DSel.value = this.raveDancer3D.getModelId();
+            }
+          } catch {
+            // Storage unavailable.
+          }
+          return;
+        }
+        try {
+          window.localStorage.setItem("wub.dancer3d.model", id);
+        } catch {
+          // Storage unavailable.
+        }
       });
     };
     if (this.raveDancer3D !== null) {

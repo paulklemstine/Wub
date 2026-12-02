@@ -503,6 +503,8 @@ export class RaveDancer3D {
     this.ready = false;
     // Ignore stale resolutions if the user picked another model meanwhile.
     const token = ++this.loadToken;
+    const prevModelId = this.modelId;
+    let addedGroup: THREE.Group | null = null;
     try {
       const { scene: group } = await this.loadBundle(this.resolveUrl(def.file));
       if (token !== this.loadToken) return false;
@@ -530,6 +532,7 @@ export class RaveDancer3D {
       // turn was tried per facing reports; it put the limbs toward the
       // camera with the torso away, confirming the unturned pose is front.)
       this.scene.add(group);
+      addedGroup = group;
       const skinned = this.findSkinned(group);
       if (!skinned || !skinned.skeleton) return false;
 
@@ -647,7 +650,28 @@ export class RaveDancer3D {
       this.applyDepthDebug();
       this.ready = true;
       return true;
-    } catch {
+    } catch (e) {
+      console.warn("selectModel failed, stage reverted:", def.id, e);
+      // Never leave a half-built model on stage: a group added to the scene
+      // before the failure (camera never reframed to it) fills the viewport
+      // with hull color and reads as a frozen red screen. Pull it out so the
+      // stage falls back to the lightshow instead.
+      try {
+        if (addedGroup) {
+          if (this.scene) this.scene.remove(addedGroup);
+          addedGroup.traverse((o: THREE.Object3D) => {
+            const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+            if (g && typeof g.dispose === "function") g.dispose();
+            const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+            if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+            else if (mat && typeof mat.dispose === "function") mat.dispose();
+          });
+          if (this.model === addedGroup) this.model = null;
+        }
+      } catch {
+        // Best effort; the warn below still fires.
+      }
+      this.modelId = prevModelId;
       this.model = null;
       this.ready = false;
       return false;
