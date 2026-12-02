@@ -12,8 +12,6 @@
 // Models (all open-licensed, see registry.json):
 //   mannequin ........................... CC-BY 3.0 by J-Toastie (male base)
 //   clover .............................. CC-BY 4.0 by Brett Post (girl)
-//   jtoastie_generic_female/officer/citizen3 ... CC-BY 3.0 by J-Toastie
-//   (women, experimental: simplified rig, ~5/19 slots, groove-only)
 //   michelle ............................ delisted: red-freeze on select, cause unknown (GLB kept on disk)
 //   ponytail / bgirl .................... delisted (didn't read well on stage;
 //   GLBs kept on disk)
