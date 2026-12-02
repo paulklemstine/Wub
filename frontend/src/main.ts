@@ -1463,6 +1463,56 @@ class WubApp {
         if (dancer3DSel) applyDancer3DModel(dancer3DSel.value);
       });
     }
+    if (this.raveDancer3D !== null) {
+      // Meme-tail casting: toggle + style picker, persisted like the model.
+      // Applied to the instance now so the next model build picks them up.
+      const tailToggle = document.getElementById("btn-3d-tail") as HTMLButtonElement | null;
+      const tailSel = document.getElementById("sel-3d-tail") as HTMLSelectElement | null;
+      try {
+        const savedTail = window.localStorage.getItem("wub.dancer3d.tail");
+        if (savedTail === "off") this.raveDancer3D.setTailVisible(false);
+        const savedStyle = window.localStorage.getItem("wub.dancer3d.tailStyle") || "";
+        if (savedStyle) this.raveDancer3D.setTailStyle(savedStyle);
+      } catch {
+        // Storage unavailable: defaults (tail on, devil) stand.
+      }
+      if (tailSel) {
+        tailSel.innerHTML = "";
+        for (const t of this.raveDancer3D.getTailStyles()) {
+          const opt = document.createElement("option");
+          opt.value = t.id;
+          opt.textContent = t.label;
+          tailSel.appendChild(opt);
+        }
+        tailSel.value = this.raveDancer3D.tailStyle;
+        tailSel.addEventListener("change", () => {
+          this.raveDancer3D?.setTailStyle(tailSel.value);
+          try {
+            window.localStorage.setItem("wub.dancer3d.tailStyle", tailSel.value);
+          } catch {
+            // Storage unavailable.
+          }
+        });
+      }
+      const syncTailToggle = (): void => {
+        if (tailToggle && this.raveDancer3D) {
+          const on = this.raveDancer3D.showTail;
+          tailToggle.textContent = on ? "TAIL: ON" : "TAIL: OFF";
+          tailToggle.classList.toggle("active", on);
+        }
+      };
+      syncTailToggle();
+      tailToggle?.addEventListener("click", () => {
+        if (!this.raveDancer3D) return;
+        this.raveDancer3D.setTailVisible(!this.raveDancer3D.showTail);
+        try {
+          window.localStorage.setItem("wub.dancer3d.tail", this.raveDancer3D.showTail ? "on" : "off");
+        } catch {
+          // Storage unavailable.
+        }
+        syncTailToggle();
+      });
+    }
 
     const lsPanel = document.getElementById("panel-lightshow");
     const fsBtn = document.getElementById("btn-lightshow-fullscreen");

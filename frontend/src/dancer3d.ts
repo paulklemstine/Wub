@@ -53,6 +53,30 @@ interface DancerClipDef {
   moves?: number[];
 }
 
+type TailSegKind = "cone" | "tube" | "ball" | "bolt";
+
+interface TailStyleDef {
+  id: string;
+  label: string;
+  /** Segments in the chain. */
+  segs: number;
+  /** Segment length as a fraction of model height. */
+  segLen: number;
+  /** Base radius as a fraction of model height. */
+  radius: number;
+  kind: TailSegKind;
+  /** Cycled per segment (rings, bands). */
+  colors: number[];
+  tip: "spade" | "tuft" | "ball" | "none";
+  tipColor: number;
+  /** Sway frequency, amplitude, and base curl. */
+  freq: number;
+  amp: number;
+  curl: number;
+  /** Back-spikes along each segment (dragon). */
+  spikes?: boolean;
+}
+
 interface Dancer3DRegistry {
   // Legacy mocap fields (unused by the procedural groove, kept optional so
   // older registry files still parse).
@@ -80,6 +104,20 @@ const MOCAP_CLIPS = [
   { id: "sexywalk", file: "models/dancers/mx_sexywalk.glb" },
 ];
 const MOCAP_BY_MOVE = ["salsa", "samba", "sexywalk", "twerk", "salsa", "belly", "samba", "twerk"];
+
+// Meme-tail casting: procedural segment chains driven by the same sway
+// rig, so each style dances with the beat. All sizes are fractions of
+// model height, like the rest of the prop system.
+const TAIL_STYLES: TailStyleDef[] = [
+  { id: "devil", label: "DEVIL", segs: 5, segLen: 0.085, radius: 0.018, kind: "cone", colors: [0xff5a24], tip: "spade", tipColor: 0xff2a12, freq: 5.2, amp: 0.25, curl: 0.35 },
+  { id: "cat", label: "CAT", segs: 5, segLen: 0.075, radius: 0.011, kind: "tube", colors: [0x2e2e3a], tip: "tuft", tipColor: 0x2e2e3a, freq: 3.4, amp: 0.30, curl: 1.20 },
+  { id: "fox", label: "FOX", segs: 6, segLen: 0.07, radius: 0.030, kind: "ball", colors: [0xe8762b], tip: "ball", tipColor: 0xf5efe2, freq: 2.2, amp: 0.32, curl: 0.55 },
+  { id: "pika", label: "PIKACHU", segs: 4, segLen: 0.075, radius: 0.020, kind: "bolt", colors: [0xffd923], tip: "none", tipColor: 0xffd923, freq: 6.5, amp: 0.35, curl: 1.35 },
+  { id: "bunny", label: "BUNNY", segs: 2, segLen: 0.05, radius: 0.028, kind: "ball", colors: [0xf2f2f5], tip: "none", tipColor: 0xf2f2f5, freq: 4.5, amp: 0.25, curl: 0.15 },
+  { id: "dragon", label: "DRAGON", segs: 5, segLen: 0.085, radius: 0.020, kind: "cone", colors: [0x3fa34d], tip: "spade", tipColor: 0x1d6a2a, freq: 3.0, amp: 0.28, curl: 0.50, spikes: true },
+  { id: "raccoon", label: "RACCOON", segs: 6, segLen: 0.075, radius: 0.016, kind: "tube", colors: [0x9aa0a8, 0x3a3f45], tip: "tuft", tipColor: 0x3a3f45, freq: 3.6, amp: 0.30, curl: 0.75 },
+  { id: "monkey", label: "MONKEY", segs: 7, segLen: 0.08, radius: 0.009, kind: "tube", colors: [0x7a5230], tip: "none", tipColor: 0x7a5230, freq: 2.0, amp: 0.30, curl: 0.95 },
+];
 
 const normBone = (s: string): string =>
   s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^(mixamorig|characterarmature|humanarmature|armature)/, "");
@@ -196,6 +234,10 @@ interface GltfBundle {
 
 export class RaveDancer3D {
   public variant: "devil" | "angel" = "devil";
+  /** Meme-tail style id (see TAIL_STYLES). Rebuilt on demand, no reload. */
+  public tailStyle = "devil";
+  /** Tail visibility toggle. */
+  public showTail = true;
 
   private canvas: HTMLCanvasElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
@@ -720,6 +762,94 @@ export class RaveDancer3D {
     }
   }
 
+  private static tailStyleById(id: string): TailStyleDef {
+    return TAIL_STYLES.find((t) => t.id === id) || TAIL_STYLES[0];
+  }
+
+  public getTailStyles(): Array<{ id: string; label: string }> {
+    return TAIL_STYLES.map((t) => ({ id: t.id, label: t.label }));
+  }
+
+  public setTailVisible(v: boolean): void {
+    this.showTail = v;
+    const root = this.propGroup?.getObjectByName("tailRoot");
+    if (root) root.visible = v;
+  }
+
+  public setTailStyle(id: string): void {
+    if (!TAIL_STYLES.some((t) => t.id === id)) return;
+    if (id === this.tailStyle && this.propGroup?.getObjectByName("tailRoot")) return;
+    this.tailStyle = id;
+    if (this.propGroup && this.model) this.buildTail(this.propGroup, this.modelHeight);
+  }
+
+  /** (Re)build the tail chain for the current style. Old tail is disposed. */
+  private buildTail(props: THREE.Group, h: number): void {
+    const old = props.getObjectByName("tailRoot");
+    if (old) {
+      old.traverse((o: THREE.Object3D) => {
+        const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+        if (g && typeof g.dispose === "function") g.dispose();
+        const mat = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else if (mat && typeof mat.dispose === "function") mat.dispose();
+      });
+      props.remove(old);
+    }
+    const st = RaveDancer3D.tailStyleById(this.tailStyle);
+    this.tailSegs = [];
+    const tailRoot = new THREE.Group();
+    tailRoot.name = "tailRoot";
+    tailRoot.visible = this.showTail;
+    props.add(tailRoot);
+    let parent: THREE.Object3D = tailRoot;
+    const mats = st.colors.map((c) => new THREE.MeshBasicMaterial({ color: c }));
+    const last = Math.max(1, st.segs - 1);
+    for (let i = 0; i < st.segs; i++) {
+      const seg = new THREE.Group();
+      const mat = mats[i % mats.length];
+      const r = st.radius * h * (st.kind === "ball" ? 0.75 + 0.55 * (i / last) : 1 - i * 0.1);
+      let mesh: THREE.Mesh;
+      if (st.kind === "cone") {
+        mesh = new THREE.Mesh(new THREE.ConeGeometry(r, st.segLen * h, 7), mat);
+        mesh.rotation.x = Math.PI;
+      } else if (st.kind === "ball") {
+        mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 9, 7), mat);
+      } else if (st.kind === "bolt") {
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(r * 1.6, st.segLen * h, r * 0.7), mat);
+        mesh.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.5;
+      } else {
+        mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.85, st.segLen * h, 7), mat);
+      }
+      mesh.position.y = -st.segLen * h * 0.5;
+      seg.add(mesh);
+      if (st.spikes) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(r * 0.45, r * 1.7, 5), mat);
+        spike.position.y = -st.segLen * h * 0.3;
+        seg.add(spike);
+      }
+      seg.position.y = i === 0 ? 0 : -st.segLen * h;
+      parent.add(seg);
+      parent = seg;
+      this.tailSegs.push(seg);
+    }
+    const tipMat = new THREE.MeshBasicMaterial({ color: st.tipColor });
+    let tip: THREE.Mesh | null = null;
+    if (st.tip === "spade") {
+      tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.030 * h), tipMat);
+      tip.scale.y = 1.5;
+    } else if (st.tip === "tuft") {
+      tip = new THREE.Mesh(new THREE.ConeGeometry(0.016 * h, 0.05 * h, 6), tipMat);
+      tip.rotation.x = Math.PI;
+    } else if (st.tip === "ball") {
+      tip = new THREE.Mesh(new THREE.SphereGeometry(0.035 * h, 9, 7), tipMat);
+    }
+    if (tip) {
+      tip.position.y = -st.segLen * h * 1.15;
+      parent.add(tip);
+    }
+  }
+
   private buildProps(group: THREE.Group): void {
     const props = new THREE.Group();
     props.renderOrder = 5;
@@ -730,27 +860,7 @@ export class RaveDancer3D {
     const h = this.modelHeight;
 
     if (this.variant === "devil") {
-      this.tailSegs = [];
-      const tailRoot = new THREE.Group();
-      tailRoot.name = "tailRoot";
-      props.add(tailRoot);
-      let parent: THREE.Object3D = tailRoot;
-      const tailMat = new THREE.MeshBasicMaterial({ color: "#ff5a24" });
-      for (let i = 0; i < 5; i++) {
-        const seg = new THREE.Group();
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.018 * h * (1 - i * 0.14), 0.075 * h, 7), tailMat);
-        cone.rotation.x = Math.PI;
-        cone.position.y = -0.037 * h;
-        seg.add(cone);
-        seg.position.y = i === 0 ? 0 : -0.07 * h;
-        parent.add(seg);
-        parent = seg;
-        this.tailSegs.push(seg);
-      }
-      const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.030 * h), new THREE.MeshBasicMaterial({ color: "#ff2a12" }));
-      tip.scale.y = 1.5;
-      tip.position.y = -0.09 * h;
-      parent.add(tip);
+      this.buildTail(props, h);
     } else {
       const wingMat = new THREE.MeshBasicMaterial({ color: "#bfefff", side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
       const mkWing = (sd: number): THREE.Group => {
@@ -1344,10 +1454,15 @@ export class RaveDancer3D {
         tailRoot.position.copy(this.tmpPos).addScaledVector(fwd, 0.06 * h);
         if (this.camera) tailRoot.quaternion.copy(this.camera.quaternion);
       }
-      const sway = Math.sin(this.time * 5.2) * 0.25 + this.beatPulse * 0.5;
+      const st = RaveDancer3D.tailStyleById(this.tailStyle);
+      const last = Math.max(1, Math.max(0, this.tailSegs.length - 1));
+      const sway = Math.sin(this.time * st.freq) * st.amp + this.beatPulse * 0.5;
       this.tailSegs.forEach((seg, i) => {
-        seg.rotation.x = 0.35 + Math.sin(this.time * 5.2 - i * 0.85) * 0.22;
-        seg.rotation.z = sway * (0.4 + i * 0.18);
+        // Style curl lives on Z (screen-sideways) so each tail's shape reads
+        // in silhouette; X only breathes depth. (Curl on X pitched tails
+        // straight back behind the occluder — invisible from the front.)
+        seg.rotation.x = 0.35 + Math.sin(this.time * st.freq - i * 0.85) * 0.18;
+        seg.rotation.z = st.curl * (0.25 + (0.75 * i) / last) + sway * (0.4 + i * 0.18);
       });
     } else {
       if (this.boneWorld(chest, this.tmpPos)) {
