@@ -17,6 +17,15 @@
       "credit": "Stylized Low Poly Character by Brett Post, CC-BY 4.0",
       "rig": "mixamo",
       "dance": "retarget:samba"
+    },
+    {
+      "id": "mannequin_woman",
+      "label": "MANNEQUIN WOMAN",
+      "file": "models/dancers/vinish_mannequin_woman.glb",
+      "license": "CC-BY 4.0 by vinish.dev",
+      "credit": "Mannequin Woman by vinish.dev, CC-BY 4.0 (models.vinish.dev/animations/mannequin-woman.glb)",
+      "rig": "mixamo",
+      "dance": "retarget:samba"
     }
   ],
   "clips": [

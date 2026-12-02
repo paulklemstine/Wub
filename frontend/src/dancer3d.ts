@@ -12,6 +12,7 @@
 // Models (all open-licensed, see registry.json):
 //   mannequin ........................... CC-BY 3.0 by J-Toastie (male base)
 //   clover .............................. CC-BY 4.0 by Brett Post (girl)
+//   mannequin_woman ..................... CC-BY 4.0 by vinish.dev (woman, 19/19 mixamo)
 //   michelle ............................ delisted: red-freeze on select, cause unknown (GLB kept on disk)
 //   ponytail / bgirl .................... delisted (didn't read well on stage;
 //   GLBs kept on disk)
