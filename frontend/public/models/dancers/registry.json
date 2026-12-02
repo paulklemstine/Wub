@@ -10,24 +10,6 @@
       "dance": "retarget:samba"
     },
     {
-      "id": "ponytail",
-      "label": "PONYTAIL",
-      "file": "models/dancers/ponytail.glb",
-      "license": "CC0 1.0 by The-Wild-Dodo",
-      "credit": "The-Wild-Dodo (CC0 1.0, attribution not required)",
-      "rig": "mixamo",
-      "dance": "retarget:samba"
-    },
-    {
-      "id": "bgirl",
-      "label": "B-GIRL",
-      "file": "models/dancers/bgirl.glb",
-      "license": "CC-BY 3.0 by fbsomega",
-      "credit": "Hip Hop Dancing by fbsomega, CC-BY 3.0",
-      "rig": "mixamo",
-      "dance": "retarget:samba"
-    },
-    {
       "id": "clover",
       "label": "CLOVER",
       "file": "models/dancers/clover.glb",

@@ -11,7 +11,9 @@
 //
 // Models (all open-licensed, see registry.json):
 //   mannequin ........................... CC-BY 3.0 by J-Toastie (male base)
-//   ponytail / bgirl / clover ........... CC0 / CC-BY women, Mixamo rigs
+//   clover .............................. CC-BY 4.0 by Brett Post (girl)
+//   ponytail / bgirl .................... delisted (didn't read well on stage;
+//   GLBs kept on disk)
 //   tanktop / reddress / casual / street / greendress ... CC0 by Quaternius
 //   (delisted: A-pose rigs never retargeted cleanly; GLBs kept on disk)
 //   dance source ........................ Mixamo (Adobe), in-app use
@@ -62,8 +64,6 @@ interface Dancer3DRegistry {
 
 const FALLBACK_MODELS: Dancer3DModelDef[] = [
   { id: "mannequin", label: "MANNEQUIN", file: "models/dancers/mannequin.glb", license: "CC-BY 3.0 by J-Toastie", credit: "Animated Character Base by J-Toastie, CC-BY 3.0", rig: "mixamo" },
-  { id: "ponytail", label: "PONYTAIL", file: "models/dancers/ponytail.glb", license: "CC0 1.0 by The-Wild-Dodo", credit: "The-Wild-Dodo (CC0 1.0, attribution not required)", rig: "mixamo" },
-  { id: "bgirl", label: "B-GIRL", file: "models/dancers/bgirl.glb", license: "CC-BY 3.0 by fbsomega", credit: "Hip Hop Dancing by fbsomega, CC-BY 3.0", rig: "mixamo" },
   { id: "clover", label: "CLOVER", file: "models/dancers/clover.glb", license: "CC-BY 4.0 by Brett Post", credit: "Stylized Low Poly Character by Brett Post, CC-BY 4.0", rig: "mixamo" },
 ];
 
