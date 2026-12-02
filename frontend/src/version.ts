@@ -15,6 +15,6 @@ export const VERSION_INFO: VersionInfo = {
   patch: 511,
   build: 511,
   version: "0.2.511",
-  commit: "bc0b8b8c39",
-  timestamp: "2026-12-02T19:54:35Z",
+  commit: "906920f6ac",
+  timestamp: "2026-12-02T20:00:07Z",
 } as const;

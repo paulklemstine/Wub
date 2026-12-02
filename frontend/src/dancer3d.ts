@@ -301,10 +301,6 @@ export class RaveDancer3D {
   private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private bundleCache = new Map<string, GltfBundle>();
 
-  /** Global stage yaw, composed under every model turn: the vendored rigs
-   * present back-to-camera unturned (user-verified on stage), so the whole
-   * cast gets this base flip. Per-model turnY composes on top. */
-  private static readonly STAGE_TURN_Y = Math.PI;
   private model: THREE.Group | null = null;
   private modelId = "";
   /** Per-model base yaw (radians) from registry turnY; the per-frame sway
@@ -712,11 +708,14 @@ export class RaveDancer3D {
       }
       this.model = group;
       this.modelId = def.id;
-      // Base yaw: STAGE_TURN_Y flips the whole cast (rigs present
-      // back-to-camera unturned), per-model turnY composes on top for any
-      // genuinely reversed authoring. The procedural sway in update()
-      // composes on top of baseTurnY instead of fighting it.
-      this.baseTurnY = RaveDancer3D.STAGE_TURN_Y + ((def.turnY ?? 0) * Math.PI) / 180;
+      // Most vendored rigs face the stage natively (verified: Quaternius
+      // toes point +Z, Mixamo faces +Z), but a rig authored facing away
+      // carries a static turnY (degrees) in the registry; it composes under
+      // the procedural sway in update() instead of fighting it. (A global pi
+      // turn was tried per facing reports; it put the limbs toward the
+      // camera with the torso away, confirming the unturned pose is front
+      // for the native rigs.)
+      this.baseTurnY = ((def.turnY ?? 0) * Math.PI) / 180;
       group.rotation.y = this.baseTurnY;
       // The skinned check MUST precede scene.add: staging a skeleton-less
       // group leaves the camera inside it (fullscreen hull-color fill).
