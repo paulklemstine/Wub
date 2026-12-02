@@ -1886,11 +1886,11 @@ export class RaveDancer3D {
         // head+0.35, half-width ≈0.45): centers ride just off the skin with
         // the back hemisphere embedded so nothing floats or sinks.
         this.eyeL.position.copy(headPos)
-          .addScaledVector(upW, 0.062 * h)
+          .addScaledVector(upW, 0.116 * h)
           .addScaledVector(sideW, 0.055 * h)
           .addScaledVector(fwdW, 0.085 * h);
         this.eyeR.position.copy(headPos)
-          .addScaledVector(upW, 0.062 * h)
+          .addScaledVector(upW, 0.116 * h)
           .addScaledVector(sideW, -0.055 * h)
           .addScaledVector(fwdW, 0.085 * h);
         this.eyeL.scale.setScalar(eS);
@@ -1903,8 +1903,8 @@ export class RaveDancer3D {
         // level); the plane rides the lip surface, oriented by the head
         // bone through mouthBaseQ so it stays glued in 3D through turns.
         this.mouthPlane.position.copy(headPos)
-          .addScaledVector(upW, 0.018 * h)
-          .addScaledVector(fwdW, 0.070 * h);
+          .addScaledVector(upW, 0.072 * h)
+          .addScaledVector(fwdW, 0.075 * h);
         this.mouthPlane.quaternion.copy(this.tmpQ).multiply(this.mouthBaseQ);
         this.drawMouth(env.vowel ?? "", this.vocSmooth);
         this.mouthTex.needsUpdate = true;
