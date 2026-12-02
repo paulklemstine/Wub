@@ -531,10 +531,16 @@ export class RaveDancer3D {
       // toes point +Z, Mixamo faces +Z), so no base turn is applied. (A pi
       // turn was tried per facing reports; it put the limbs toward the
       // camera with the torso away, confirming the unturned pose is front.)
+      // The skinned check MUST precede scene.add: staging a skeleton-less
+      // group leaves the camera inside it (fullscreen hull-color fill).
+      const skinned = this.findSkinned(group);
+      if (!skinned || !skinned.skeleton) {
+        this.model = null;
+        this.modelId = prevModelId;
+        return false;
+      }
       this.scene.add(group);
       addedGroup = group;
-      const skinned = this.findSkinned(group);
-      if (!skinned || !skinned.skeleton) return false;
 
       // Black occluding body + neon inverted-hull outlines.
       this.rimColor.set(this.variant === "angel" ? "#9fe9ff" : "#ff4a18");
