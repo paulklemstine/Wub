@@ -17,15 +17,6 @@
       "credit": "Stylized Low Poly Character by Brett Post, CC-BY 4.0",
       "rig": "mixamo",
       "dance": "retarget:samba"
-    },
-    {
-      "id": "rocketbox_female",
-      "label": "ROCKETBOX FEMALE",
-      "file": "models/dancers/rocketbox_female_adult03.glb",
-      "license": "MIT by Microsoft (Rocketbox)",
-      "credit": "Female Adult 03 by Microsoft Rocketbox, MIT",
-      "rig": "biped",
-      "dance": "retarget:samba"
     }
   ],
   "clips": [

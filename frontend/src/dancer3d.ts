@@ -12,7 +12,8 @@
 // Models (all open-licensed, see registry.json):
 //   mannequin ........................... CC-BY 3.0 by J-Toastie (male base)
 //   clover .............................. CC-BY 4.0 by Brett Post (girl)
-//   rocketbox_female .................. MIT by Microsoft (Rocketbox, woman)
+//   rocketbox_female .................... delisted per user (GLB kept on disk;
+//   MeshoptDecoder wired for future compressed models)
 //   mannequin_woman ..................... delisted: arms/legs hold funny (GLB kept on disk)
 //   michelle ............................ delisted: red-freeze on select, cause unknown (GLB kept on disk)
 //   ponytail / bgirl .................... delisted (didn't read well on stage;
