@@ -49,9 +49,6 @@
     { "id": "charleston", "file": "models/dancers/mx_charleston.glb", "source": "Mixamo (Adobe), in-app use", "moves": [6] },
     { "id": "uprock", "file": "models/dancers/mx_uprock.glb", "source": "Mixamo (Adobe), in-app use", "moves": [6] },
     { "id": "tut", "file": "models/dancers/mx_tut.glb", "source": "Mixamo (Adobe), in-app use", "moves": [7] },
-    { "id": "runningman", "file": "models/dancers/mx_runningman.glb", "source": "Mixamo (Adobe), in-app use", "moves": [7] },
-    { "id": "vinish_accents", "file": "models/dancers/mx_vinish_accents.glb", "source": "Vinish.dev mannequin (CC-BY 4.0), in-app use",
-      "takes": { "Wave": [0, 4], "Cheering": [1, 6], "Clapping": [0, 4], "Jumping Jacks": [2, 3], "Lunge": [6, 7] },
-      "moves": [0, 1, 2, 3, 4, 6, 7] }
+    { "id": "runningman", "file": "models/dancers/mx_runningman.glb", "source": "Mixamo (Adobe), in-app use", "moves": [7] }
   ]
 }
