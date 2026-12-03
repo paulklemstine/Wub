@@ -67,6 +67,11 @@ interface DancerClipDef {
   file: string;
   source?: string;
   moves?: number[];
+  /** Optional per-take move mapping for multi-take files: take name (the
+   * animation name inside the GLB) -> groove moves. When present, takes
+   * are addressed individually and the entry-level moves are only the
+   * union (kept for the registry contract + offline fallback). */
+  takes?: Record<string, number[]>;
 }
 
 type TailSegKind = "cone" | "tube" | "ball" | "bolt";
@@ -577,11 +582,10 @@ export class RaveDancer3D {
   private mocapClip: string | null = null;
   private mocapWeight = 0;
   // Move index (0-7) -> list of library clip ids, built from registry.json
-  // so the repertoire grows with data, not code. Each revisit of a move
-  // advances to the next clip in its list (round-robin), so a deep library
-  // keeps the routine fresh instead of replaying one take per move.
+  // so the repertoire grows with data, not code. The driver picks the take
+  // whose current body best continues the live pose (see pickTake), so
+  // revisits sample fresh sections instead of replaying one take per move.
   private clipForMove: string[][] = MOCAP_BY_MOVE.map((id) => [id]);
-  private moveVisits: number[] = new Array(8).fill(0);
   private lastMove = -1;
   private modelHeight = 1.7;
   private baseY = 0;
@@ -1058,12 +1062,21 @@ export class RaveDancer3D {
     return this.mocapLoad;
   }
 
-  /** Derive the 8-move program from the registry clip library. */
+  /** Derive the 8-move program from the registry clip library. Multi-take
+   * files name their takes individually (`entryId:TakeName`) so each dance
+   * can sit on the moves it suits; single-take entries map as one unit. */
   private buildMoveMap(clips: DancerClipDef[]): void {
     const map: string[][] = Array.from({ length: 8 }, () => [] as string[]);
+    const push = (id: string, moves: number[] | undefined): void => {
+      for (const m of moves || []) {
+        if (Number.isInteger(m) && m >= 0 && m < 8 && !map[m].includes(id)) map[m].push(id);
+      }
+    };
     for (const c of clips) {
-      for (const m of c.moves || []) {
-        if (Number.isInteger(m) && m >= 0 && m < 8 && !map[m].includes(c.id)) map[m].push(c.id);
+      if (c.takes) {
+        for (const [take, moves] of Object.entries(c.takes)) push(`${c.id}:${take}`, moves);
+      } else {
+        push(c.id, c.moves);
       }
     }
     // Any move the library doesn't cover keeps the fallback choreography.
@@ -1613,6 +1626,12 @@ export class RaveDancer3D {
     const A = energy * snap;
     // Arms ride pure energy with no kick-snap: snapping reads as twitching.
     const Aarms = energy;
+    // Per-stem followers: vocals lift the arms and head, bass drives the
+    // hips, drums snap the steps. Each stem gets its own layer so the
+    // dancer reacts on many levels at once instead of one global pulse.
+    const vox = Math.max(0, Math.min(1.5, env.vocals || 0));
+    const bassD = Math.max(0, Math.min(1.5, env.bass || 0));
+    const kickSnap = 0.7 + 0.5 * Math.min(1, env.drums || 0);
     const half = w * t * 0.5;
     const sw = Math.sin(half);
     const swQ = Math.sin(half + Math.PI / 2);
@@ -1653,11 +1672,11 @@ export class RaveDancer3D {
     // Sexy bias: big hip rolls, booty-bounce on the off-beat, deep body rolls.
     const sexy = env.section === "DROP" ? 1.35 : 1.0;
     const twerk = move === 3 || move === 7 || env.section === "DROP" ? 0.13 * A * Math.sin(2 * w * t) : 0;
-    this.poseBone("hips", 0.08 * A * Math.sin(w * t) + twerk + g.arch * 0.5 * A, 0.20 * A * sw * g.hipC * sexy, 0.15 * A * swQ * g.hipC * sexy);
+    this.poseBone("hips", 0.08 * A * Math.sin(w * t) + twerk + g.arch * 0.5 * A, 0.20 * A * sw * g.hipC * sexy * (0.6 + 0.5 * bassD), 0.15 * A * swQ * g.hipC * sexy * (0.6 + 0.5 * bassD));
     this.poseBone("spine", g.roll * 0.07 * A * Math.sin(w * t + 0.6) + g.arch * A, -0.12 * A * sw * sexy, -0.09 * A * swQ * sexy);
     this.poseBone("chest", g.roll * 0.08 * A * Math.sin(w * t + 1.2) + g.arch * A, -0.10 * A * Math.sin(half + 0.6) * sexy, 0.07 * A * sw * sexy);
-    this.poseBone("neck", 0.05 * Aarms * Math.sin(w * t), (0.09 + (move === 2 || move === 3 ? 0.12 : 0)) * Aarms * Math.sin(half * 0.5 + 1), 0);
-    this.poseBone("head", 0.05 * Aarms * Math.sin(w * t + 0.4), (0.06 + (move === 2 || move === 3 ? 0.10 : 0)) * Aarms * Math.sin(half * 0.5), 0);
+    this.poseBone("neck", 0.05 * Aarms * Math.sin(w * t), (0.09 + (move === 2 || move === 3 ? 0.12 : 0)) * Aarms * (1 + 0.4 * vox) * Math.sin(half * 0.5 + 1), 0);
+    this.poseBone("head", 0.05 * Aarms * Math.sin(w * t + 0.4), (0.06 + (move === 2 || move === 3 ? 0.10 : 0)) * Aarms * (1 + 0.4 * vox) * Math.sin(half * 0.5), 0);
 
     // Arms. Bind is a T-pose, so a negative-L / positive-R Z offset brings
     // the arms toward the body; each move holds a slow open pose instead of
@@ -1677,8 +1696,9 @@ export class RaveDancer3D {
     // or alternating on freestyle moves.
     const synced = g.sync > 0.5;
     const resting = move === 3 || move === 5 ? 0.25 : 1;
-    const lWave = waveAmp * (up > 0.5 ? wvQ : wv);
-    const rWave = resting * waveAmp * (up > 0.5 ? wv : synced ? wv : wvQ);
+    const voxLift = 1 + 0.6 * vox;
+    const lWave = waveAmp * voxLift * (up > 0.5 ? wvQ : wv);
+    const rWave = resting * waveAmp * voxLift * (up > 0.5 ? wv : synced ? wv : wvQ);
     this.poseBone("shoulderL", 0, 0, -0.08 * Aarms * wv);
     this.poseBone("shoulderR", 0, 0, 0.08 * Aarms * wv);
     this.poseBone("upperarmL", 0.08 * Aarms * up * wv, 0, -base * Aarms - lWave * Aarms);
@@ -1692,8 +1712,8 @@ export class RaveDancer3D {
     // 0 = groove steps, 1 = side lunge, 3 = crouch, 6 = wide stance.
     const a = this.legAmt;
     const st = this.legStyle;
-    const stepL = 0.5 + 0.5 * Math.sin(w * t);
-    const stepR = 0.5 + 0.5 * Math.sin(w * t + Math.PI);
+    const stepL = (0.5 + 0.5 * Math.sin(w * t)) * kickSnap;
+    const stepR = (0.5 + 0.5 * Math.sin(w * t + Math.PI)) * kickSnap;
     // Groove-step base (fades out as styled moves take over).
     let ullEx = -0.28 * A * stepL * sexy, ulrEx = -0.28 * A * stepR * sexy;
     let ullEz = 0.03 * A * sw, ulrEz = -0.03 * A * sw;
@@ -1738,27 +1758,37 @@ export class RaveDancer3D {
   }
 
   /**
-   * Blend the dance library over the procedural pose. Move changes crossfade
-   * inside the driver (no weight snap, no pop); the library eases in once at
-   * startup and the procedural groove runs underneath the whole time, so
-   * failures degrade to choreography, never to a frozen rig.
+   * Blend the dance library over the procedural pose. On every move change
+   * the driver picks the take whose CURRENT body (takes run continuously,
+   * so "now" is mid-dance) lands closest to the live blended pose — hands
+   * and feet already where the next move wants them — biased toward the
+   * music's energy and away from immediate repeats. The crossfade then only
+   * has to melt a small gap, so segues stay fluid instead of popping. The
+   * library eases in once at startup and the procedural groove runs
+   * underneath the whole time, so failures degrade to choreography, never
+   * to a frozen rig.
    */
-  private applyMocap(step: number, move: number): void {
+  private applyMocap(step: number, move: number, env: RaveDancerEnv): void {
     if (!this.mocap) return;
     const m = ((move % 8) + 8) % 8;
-    // First frame of each move visit steps the rotation forward, so moves
-    // with several clips play a different take every time they come around.
+    // Decide once per move visit and stick with it for the whole 8 beats:
+    // re-picking every frame would flap between takes as poses drift.
     if (m !== this.lastMove) {
       this.lastMove = m;
-      this.moveVisits[m]++;
+      const list = this.clipForMove[m] || [];
+      // Musical target energy for take selection: groove foundation plus
+      // section lift and vocal lift, so peaks pull bigger dances.
+      const targetEnergy = Math.max(0, Math.min(1,
+        0.25 + 0.55 * (env.mix || 0) + (env.section === "DROP" ? 0.25 : 0) + (env.vocals || 0) * 0.1));
+      const wantId = list.length > 0 ? this.mocap.pickTake(list, targetEnergy, this.modelHeight) : null;
+      if (wantId !== this.mocapClip) {
+        const prev = this.mocapClip;
+        this.mocapClip = wantId;
+        if (wantId && this.mocap.play(wantId)) this.dbg(`segue ${prev ?? "—"} -> ${wantId}`);
+        else if (wantId) this.mocapClip = prev;
+      }
     }
-    const list = this.clipForMove[m] || [];
-    const wantId = list.length > 0 ? list[(this.moveVisits[m] - 1) % list.length] : null;
-    if (wantId !== this.mocapClip) {
-      this.mocapClip = wantId;
-      if (wantId) this.mocap.play(wantId);
-    }
-    const hasClip = !!wantId && this.mocap.currentId !== null;
+    const hasClip = !!this.mocapClip && this.mocap.currentId !== null;
     const targetW = hasClip ? 1 : 0;
     // Ease in once; move changes ride the driver's internal crossfade, so
     // the layer weight stays pinned at 1 instead of dipping to procedural.
@@ -1840,7 +1870,7 @@ export class RaveDancer3D {
     const libLead = 1 - 0.6 * this.mocapWeight;
     this.model.position.x = (Math.sin(this.time * (bpm / 60) * Math.PI) * 0.03 * h + this.shiftXAmt * h) * libLead;
     this.model.rotation.y = this.baseTurnY + Math.sin(this.time * 0.5) * 0.12 * libLead;
-    this.applyMocap(step, move);
+    this.applyMocap(step, move, env);
 
     if (!this.camera || !this.propGroup) return;
     this.camRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
