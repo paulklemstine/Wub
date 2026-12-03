@@ -1903,12 +1903,12 @@ export class RaveDancer3D {
         // head+0.35, half-width ≈0.45): centers ride just off the skin with
         // the back hemisphere embedded so nothing floats or sinks.
         this.eyeL.position.copy(headPos)
-          .addScaledVector(upW, 0.116 * h)
-          .addScaledVector(sideW, 0.055 * h)
+          .addScaledVector(upW, 0.089 * h)
+          .addScaledVector(sideW, 0.028 * h)
           .addScaledVector(fwdW, 0.085 * h);
         this.eyeR.position.copy(headPos)
-          .addScaledVector(upW, 0.116 * h)
-          .addScaledVector(sideW, -0.055 * h)
+          .addScaledVector(upW, 0.089 * h)
+          .addScaledVector(sideW, -0.028 * h)
           .addScaledVector(fwdW, 0.085 * h);
         this.eyeL.scale.setScalar(eS);
         this.eyeR.scale.setScalar(eS);
