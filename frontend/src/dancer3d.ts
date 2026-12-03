@@ -402,24 +402,22 @@ export class RaveDancer3D {
     return m;
   }
 
-  /** Blinding eye-light shader: one rainbow color at a time, morphing
-   * hypnotically slow, driven to white-hot intensity by the audio drive.
-   * Spheres need no skinning (plain object-space shader, no chunk imports). */
+  /** Blinding eye-light shader: one rainbow color at a time morphing
+   * hypnotically slow, with a trippy audio-reactive pupil (breathing,
+   * lobed void) and a bright limbus rim ring. Spheres need no skinning
+   * (plain object-space shader, no chunk imports). */
   private orbMaterial(uniforms: { uTime: { value: number }; uDrive: { value: number }; uHue: { value: number }; uR: { value: number } }): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms,
       vertexShader: /* glsl */ `
         varying vec3 vP;
-        varying vec3 vNv;
         void main() {
           vP = position;
-          vNv = normalize(normalMatrix * normal);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
       fragmentShader: /* glsl */ `
         varying vec3 vP;
-        varying vec3 vNv;
         uniform float uTime;
         uniform float uDrive;
         uniform float uHue;
@@ -431,15 +429,23 @@ export class RaveDancer3D {
         }
         void main() {
           vec3 q = vP / max(uR, 1e-6);
-          // Faint slow texture so the surface is not perfectly flat; the
-          // read is one blinding color morphing hypnotically through the
-          // rainbow, not a busy pattern.
-          float grain = 0.92 + 0.08 * sin(q.y * 20.0 + uTime * 1.5);
-          float hue = fract(uHue + uTime * 0.022 + grain * 0.02);
-          float val = (2.4 + 2.2 * clamp(uDrive, 0.0, 1.5)) * grain;
-          vec3 col = hsv2rgb(vec3(hue, 0.92, 1.0)) * val;
-          float rim = pow(1.0 - abs(normalize(vNv).z), 1.5);
-          col += rim * 0.5 * vec3(0.7, 0.9, 1.0);
+          float rad = clamp(length(q.xy), 0.0, 1.5);
+          float ang = atan(q.y, q.x);
+          float drive = clamp(uDrive, 0.0, 1.5);
+          // Hypnotic slow rainbow body, blinding bright.
+          float hue = fract(uHue + uTime * 0.022);
+          vec3 col = hsv2rgb(vec3(hue, 0.9, 1.0)) * (2.2 + 2.2 * drive);
+          // Trippy pupil: breathing disc with rotating lobes, opening wider
+          // on the beat; a near-black void with violet depth.
+          float lobes = 0.5 + 0.5 * sin(ang * 3.0 + uTime * 4.2);
+          float pR = 0.30 + 0.10 * sin(uTime * 2.1) + 0.25 * drive;
+          float edge = pR * (1.0 + 0.28 * (lobes - 0.5) * 2.0);
+          float pupil = 1.0 - smoothstep(edge - 0.06, edge + 0.06, rad);
+          col = mix(col, vec3(0.02, 0.0, 0.05), pupil * 0.94);
+          // Limbus rim: bright complementary ring flaring with the drive.
+          float rimBand = smoothstep(0.62, 0.92, rad) * (1.0 - smoothstep(0.98, 1.25, rad));
+          vec3 rimCol = hsv2rgb(vec3(fract(hue + 0.33), 1.0, 1.0)) * (1.5 + 2.5 * drive);
+          col += rimBand * rimCol;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
